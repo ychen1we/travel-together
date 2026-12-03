@@ -72,7 +72,8 @@ async function recordInCloud(id){
   if(!user||admin)return;
   const member=await getDoc(child(id,"members",user.uid));
   if(!member.exists())return;
-  await setDoc(indexRef(id),{joinedAt:serverTimestamp()});
+  const existing=await getDoc(indexRef(id));
+  if(!existing.exists())await setDoc(indexRef(id),{joinedAt:serverTimestamp()});
   remember(id);
 }
 async function importOldLocalList(){
