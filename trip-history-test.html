@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>旅行計畫室｜編輯歷史測試</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:15px 12px 50px;background:#f3f6f9;color:#213b50;font-family:system-ui,-apple-system,"PingFang TC",sans-serif}
+main{max-width:760px;margin:auto}section,header{background:white;border:1px solid #d9e5ec;border-radius:18px;padding:20px;margin-bottom:14px}
+h1{font-size:25px;margin:5px 0}h2{font-size:19px;margin:0 0 13px}p{color:#627a8a;line-height:1.65}.small,small{font-size:12px;color:#658092}
+.notice{font-size:13px;background:#e9f2f8;border-radius:10px;padding:13px;line-height:1.6}
+.state{background:#f3f6f9;padding:11px;border-radius:10px;margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+button,input,select,textarea{font:inherit}button{background:#356f90;color:white;border:0;padding:10px 13px;border-radius:10px;cursor:pointer;font-weight:700}button:disabled{opacity:.5}
+.secondary{background:#e8f0f5;color:#2d6080}.danger{background:#fff0eb;color:#a2372e}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>button{flex:1}
+input,textarea,select{width:100%;padding:11px;border-radius:10px;border:1px solid #cbd9e2;color:#213b50;background:white}textarea{min-height:75px}
+label{display:block;font-size:13px;font-weight:750;margin:12px 0 5px}
+.card{border:1px solid #dae5ec;border-radius:12px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+.card h3{font-size:16px;margin:0 0 8px}.card p{margin:6px 0}.meta{font-size:12px;color:#658092}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.tabs{display:flex;gap:6px;overflow-x:auto;padding:3px 0 9px}
+.tabs button{flex:none;background:#e8f0f5;color:#2d6080}.tabs button.active{background:#356f90;color:white}
+[hidden]{display:none!important}.warn{color:#a24f20;font-size:12px}
+</style></head><body><main>
+<header><small>TRAVEL TOGETHER · V4 SAFETY TEST</small><h1>🛡️ 行程資料保護測試</h1>
+<p>編輯歷史・回收區・多人修改衝突提醒</p>
+<div class="notice">沿用 A 團、B 團的會員權限，但使用新的「保護測試行程」，不會修改先前測試的每日行程、邀請或正式 V3.3 資料。</div>
+<div class="state" id="account" role="status" aria-live="polite">正在檢查帳號…</div>
+<div class="row"><button id="login" disabled>Google 登入</button><button id="logout" disabled class="secondary">登出</button></div></header>
+<section id="selectPanel" hidden><h2>選擇測試旅行</h2><div id="tripList"></div><button id="refresh" class="secondary">重新整理清單</button></section>
+<section id="workspace" hidden><div class="row"><button id="back" class="secondary">回旅行清單</button><h2 id="heading" style="margin:0;flex:3"></h2></div>
+<p id="permissions" class="small"></p>
+<div class="tabs" id="dayTabs"></div>
+<div class="row"><button id="viewActive" class="secondary">目前行程</button><button id="viewTrash" class="secondary">回收區</button><button id="viewHistory" class="secondary">編輯紀錄</button></div>
+<div id="content"></div>
+</section>
+<section id="editPanel" hidden><h2 id="editHeading">新增保護測試行程</h2>
+<form id="form"><div class="two"><div><label for="day">第幾天</label><select id="day"></select></div><div><label for="time">時間</label><input type="time" id="time" value="09:00" required></div></div>
+<label for="title">行程名稱</label><input id="title" maxlength="80" required placeholder="例如：雙人共編測試">
+<label for="note">備註</label><textarea id="note" maxlength="300"></textarea>
+<div class="row"><button id="save" type="submit">儲存並同步</button><button class="secondary" type="button" id="cancel" hidden>取消編輯</button></div>
+<div id="writeStatus" class="state">請新增第一筆保護測試行程。</div></form>
+</section><p class="warn">原型提醒：編輯紀錄以不可修改的事件文件儲存，但目前尚未達到伺服器強制的完整稽核防偽；請只用測試內容。交易版本檢查可防止本頁的過期編輯覆蓋，但舊版正式行程尚未採用此保護方式。</p>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getFirestore,doc,collection,getDoc,getDocs,query,limit,onSnapshot,runTransaction,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+const config={"apiKey":"AIzaSyCl_0TidZ9o1yVvr4usTnsI98dHbtbr01Q","authDomain":"travel-together-dd05e.firebaseapp.com","projectId":"travel-together-dd05e","storageBucket":"travel-together-dd05e.firebasestorage.app","messagingSenderId":"627023543121","appId":"1:627023543121:web:2b6802b6c520803d1cb170"},app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
+const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
+const $=id=>document.getElementById(id),error=e=>String(e?.code||e?.message||e);
+const tripRef=id=>doc(db,"v4_demo_trips",id);
+const child=(id,kind,key)=>doc(db,"v4_demo_trips",id,kind,key);
+const coll=(id,kind)=>collection(db,"v4_demo_trips",id,kind);
+let user=null,admin=false,tripId=null,trip=null,role=null,day=1,mode="active",items=[],events=[],unsubscribe=[],editing=null,editingVersion=null,serial=0;
+const current=()=>user&&tripId;
+function say(id,text){$(id).textContent=text;}
+function button(text,action,cls="secondary"){const b=document.createElement("button");b.type="button";b.textContent=text;b.className=cls;b.onclick=action;return b;}
+function stop(){for(const fn of unsubscribe)fn();unsubscribe=[];}
+function canEdit(){return admin||role==="editor";}
+function reset(){editing=null;editingVersion=null;$("form").reset();$("day").value=String(day);$("time").value="09:00";$("cancel").hidden=true;say("editHeading","新增保護測試行程");}
+function render(){
+  if(!trip)return;
+  $("dayTabs").replaceChildren();for(let n=1;n<=trip.days;n++)$("dayTabs").append(button("Day "+n,()=>{day=n;reset();render()},n===day?"active":""));
+  for(const [id,which] of [["viewActive","active"],["viewTrash","trash"],["viewHistory","history"]])$(id).className=mode===which?"":"secondary";
+  $("content").replaceChildren();
+  if(mode==="history"){
+    const history=events.slice().sort((a,b)=>(b.at?.seconds||0)-(a.at?.seconds||0));
+    if(!history.length){const p=document.createElement("p");p.textContent="還沒有編輯紀錄。";$("content").append(p);}
+    for(const entry of history){const card=document.createElement("div");card.className="card";
+      const action={create:"新增",update:"修改",trash:"移到回收區",restore:"從回收區恢復"}[entry.action]||entry.action;
+      const title=document.createElement("h3");title.textContent=action+"｜"+(entry.after||entry.before);card.append(title);
+      const info=document.createElement("p");info.className="meta";info.textContent="版本 "+entry.version+"・"+(entry.at?.toDate?.().toLocaleString("zh-TW")||"同步中")+"・操作帳號 UID："+entry.actor;card.append(info);
+      if(entry.before&&entry.before!==entry.after){const p=document.createElement("p");p.textContent="原名稱："+entry.before+" → "+entry.after;card.append(p);}
+      $("content").append(card);}
+    return;
+  }
+  const shown=items.filter(i=>i.deleted===(mode==="trash") && (mode==="trash"||i.day===day)).sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time));
+  if(!shown.length){const p=document.createElement("p");p.textContent=mode==="trash"?"回收區是空的。":"這一天還沒有保護測試行程。";$("content").append(p);}
+  for(const item of shown){
+    const card=document.createElement("div");card.className="card";const h=document.createElement("h3");h.textContent=(mode==="trash"?"Day "+item.day+"・":"")+item.time+"　"+item.title;card.append(h);
+    if(item.note){const p=document.createElement("p");p.textContent=item.note;card.append(p);}
+    const info=document.createElement("p");info.className="meta";info.textContent="版本 "+item.version+"・最近修改："+(item.updatedAt?.toDate?.().toLocaleString("zh-TW")||"同步中");card.append(info);
+    if(canEdit()){
+      const row=document.createElement("div");row.className="row";
+      if(mode==="active"){row.append(button("編輯",()=>{editing=item.id;editingVersion=item.version;$("day").value=String(item.day);$("time").value=item.time;$("title").value=item.title;$("note").value=item.note;say("editHeading","編輯保護測試行程");$("cancel").hidden=false;$("editPanel").scrollIntoView({behavior:"smooth"});}));
+        row.append(button("移到回收區",()=>changeStatus(item,true),"danger"));}
+      else row.append(button("恢復這筆行程",()=>changeStatus(item,false)));
+      card.append(row);}
+    $("content").append(card);}
+}
+async function mutate(action,id,expected,data){
+  const tref=child(tripId,"safe_itinerary",id),evref=doc(coll(tripId,"safe_history")),actor=user.uid;
+  return runTransaction(db,async tx=>{
+    const currentSnap=await tx.get(tref);
+    if(action==="create"){
+      if(currentSnap.exists())throw Error("這筆行程已經存在");
+      const next={...data,version:1,deleted:false,createdAt:serverTimestamp(),createdBy:actor,updatedAt:serverTimestamp(),updatedBy:actor};
+      tx.set(tref,next);
+      tx.set(evref,{itemId:id,action:"create",before:"",after:data.title,actor,at:serverTimestamp(),version:1});
+      return;
+    }
+    if(!currentSnap.exists())throw Error("行程已不存在");
+    const old=currentSnap.data();
+    if(old.version!==expected)throw Error("CONFLICT");
+    if(action==="update"&&old.deleted)throw Error("CONFLICT");
+    if(action==="trash"&&old.deleted)throw Error("CONFLICT");
+    if(action==="restore"&&!old.deleted)throw Error("CONFLICT");
+    let update={updatedAt:serverTimestamp(),updatedBy:actor,version:old.version+1};
+    if(action==="update")update={...update,...data};
+    if(action==="trash")update.deleted=true;
+    if(action==="restore")update.deleted=false;
+    tx.update(tref,update);
+    tx.set(evref,{itemId:id,action,before:old.title,after:action==="update"?data.title:old.title,actor,at:serverTimestamp(),version:old.version+1});
+  });
+}
+async function changeStatus(item,deleted){
+  if(!canEdit()||!current())return;
+  if(!confirm(deleted?"確定將「"+item.title+"」移到回收區？可再恢復。":"將「"+item.title+"」恢復到行程？"))return;
+  say("writeStatus","正在儲存…");
+  try{await mutate(deleted?"trash":"restore",item.id,item.version,{});say("writeStatus",deleted?"✅ 已移到回收區":"✅ 已恢復行程");}
+  catch(e){say("writeStatus",e.message==="CONFLICT"?"⚠️ 這筆行程已被別人更新。請重新查看最新內容後再操作。":"操作失敗："+error(e));}
+}
+async function openTrip(id){
+  serial++;const tag=serial;stop();tripId=id;trip=null;role=null;day=1;mode="active";items=[];events=[];
+  $("selectPanel").hidden=true;$("workspace").hidden=false;$("editPanel").hidden=true;say("heading","載入中…");
+  try{
+    if(!admin){const m=await getDoc(child(id,"members",user.uid));if(!m.exists())throw Error("不是這趟旅行的成員");role=m.data().role;}
+    else role="editor";
+    const snap=await getDoc(tripRef(id));if(!snap.exists())throw Error("找不到旅行");
+    if(tag!==serial)return;trip=snap.data();say("heading",trip.name);
+    say("permissions","獨立保護測試區・"+(canEdit()?"可編輯":"僅查看"));
+    $("editPanel").hidden=!canEdit();
+    $("day").replaceChildren();for(let d=1;d<=trip.days;d++){const op=document.createElement("option");op.value=String(d);op.textContent="Day "+d;$("day").append(op);}
+    reset();render();
+    const un1=onSnapshot(query(coll(id,"safe_itinerary"),limit(100)),snap=>{if(id!==tripId)return;items=snap.docs.map(x=>({id:x.id,...x.data()}));render();},e=>say("writeStatus","行程讀取失敗："+error(e)+"；請確認已發布新版安全規則。"));
+    const un2=onSnapshot(query(coll(id,"safe_history"),limit(100)),snap=>{if(id!==tripId)return;events=snap.docs.map(x=>({id:x.id,...x.data()}));render();},e=>say("writeStatus","歷史載入失敗："+error(e)));
+    unsubscribe.push(un1,un2);
+  }catch(e){say("heading","開啟失敗："+error(e));}
+}
+async function loadTrips(){
+  $("tripList").replaceChildren();
+  try{
+    let ids=[];
+    if(admin){const s=await getDocs(query(collection(db,"v4_demo_trips"),limit(50)));ids=s.docs.map(x=>({id:x.id,...x.data()}));}
+    else{const s=await getDocs(query(collection(db,"v4_user_trip_lists",user.uid,"items"),limit(50)));
+      for(const index of s.docs){try{const mem=await getDoc(child(index.id,"members",user.uid));if(!mem.exists())continue;
+        const tripSnap=await getDoc(tripRef(index.id));if(tripSnap.exists())ids.push({id:index.id,...tripSnap.data()});}catch(e){/* unauthorized or removed */}}
+    }
+    if(!ids.length){const p=document.createElement("p");p.textContent="沒有可使用的旅行，請先在雲端清單測試頁恢復旅行。";$("tripList").append(p);}
+    for(const t of ids){const item=document.createElement("div");item.className="card";
+      const name=document.createElement("h3");name.textContent=t.name;item.append(name,button("開啟保護測試行程",()=>openTrip(t.id)));$("tripList").append(item);}
+  }catch(e){say("tripList","旅行清單讀取失敗："+error(e));}
+}
+$("login").onclick=async()=>{try{await signInWithPopup(auth,provider);}catch(e){say("account","登入失敗："+error(e));$("login").disabled=false;}};
+$("logout").onclick=async()=>{try{await signOut(auth);}catch(e){say("account","登出失敗："+error(e));}};
+$("refresh").onclick=loadTrips;
+$("back").onclick=async()=>{serial++;stop();tripId=null;trip=null;$("workspace").hidden=true;$("editPanel").hidden=true;$("selectPanel").hidden=false;await loadTrips();};
+for(const [id,which] of [["viewActive","active"],["viewTrash","trash"],["viewHistory","history"]])$(id).onclick=()=>{mode=which;render();};
+$("cancel").onclick=reset;
+$("form").onsubmit=async e=>{
+  e.preventDefault();if(!canEdit()||!current())return;
+  const data={day:Number($("day").value),time:$("time").value,title:$("title").value.trim(),note:$("note").value.trim()};
+  if(!data.title||data.title.length>80||data.note.length>300)return;
+  $("save").disabled=true;say("writeStatus","正在儲存…");
+  try{
+    await mutate(editing?"update":"create",editing||crypto.randomUUID(),editingVersion,data);
+    day=data.day;reset();mode="active";render();say("writeStatus","✅ 已儲存，歷史紀錄同步更新。");
+  }catch(err){
+    say("writeStatus",err.message==="CONFLICT"?"⚠️ 修改衝突！有人已先更新這筆行程。你的文字仍留在表單中，請先核對最新行程，再重新點選編輯。":"儲存失敗："+error(err));
+  }finally{$("save").disabled=false;}
+};
+onAuthStateChanged(auth,async u=>{
+  serial++;stop();user=u;tripId=null;trip=null;admin=false;
+  $("selectPanel").hidden=true;$("workspace").hidden=true;$("editPanel").hidden=true;$("login").disabled=!!u;$("logout").disabled=!u;
+  if(!u){say("account","尚未登入，請先使用 Google 帳號。");return;}
+  say("account","驗證登入中…");
+  try{const a=await getDoc(doc(db,"admins",u.uid));admin=a.exists()&&a.data().role==="super_admin";
+    say("account",admin?"👑 全站管理者｜可以測試所有旅行。":"一般旅伴｜只能進入已加入的旅行。");
+    $("selectPanel").hidden=false;await loadTrips();
+  }catch(e){say("account","登入後讀取失敗："+error(e));}
+});
+</script></body></html>
