@@ -28,14 +28,27 @@ small{color:#63798c}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getFirestore,doc,getDoc} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 const firebaseConfig={"apiKey":"AIzaSyCl_0TidZ9o1yVvr4usTnsI98dHbtbr01Q","authDomain":"travel-together-dd05e.firebaseapp.com","projectId":"travel-together-dd05e","storageBucket":"travel-together-dd05e.firebasestorage.app","messagingSenderId":"627023543121","appId":"1:627023543121:web:2b6802b6c520803d1cb170"};
 const message=document.getElementById("status"),login=document.getElementById("login"),logout=document.getElementById("logout");
 try{
- const app=initializeApp(firebaseConfig),auth=getAuth(app),provider=new GoogleAuthProvider();
+ const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),provider=new GoogleAuthProvider();
  provider.setCustomParameters({prompt:"select_account"});
- onAuthStateChanged(auth,user=>{
+ onAuthStateChanged(auth,async user=>{
   message.textContent=user?"✅ 已登入："+(user.displayName||"Google 使用者")+"\n這只是登入測試，共編尚未啟用。":"尚未登入，請點選 Google 登入。";
   login.disabled=!!user;logout.disabled=!user;
+  if(user){
+   try{
+    const adminDoc=await getDoc(doc(db,"admins",user.uid));
+    if(auth.currentUser?.uid!==user.uid)return;
+    message.textContent+=adminDoc.exists()&&adminDoc.data().role==="super_admin"
+     ?"\n\n👑 已找到你的全站管理者紀錄。"
+     :"\n\n⚠️ 尚未找到自己的全站管理者紀錄，請確認 admins 文件 ID 與 role 欄位。";
+   }catch(error){
+    if(auth.currentUser?.uid!==user.uid)return;
+    message.textContent+="\n\n⚠️ 尚不能讀取管理者紀錄："+(error.code||error.message)+"\n請確認 Firestore 安全規則已發布。";
+   }
+  }
  },error=>{message.textContent="登入狀態錯誤："+(error.code||error.message);login.disabled=false;});
  login.addEventListener("click",async()=>{
   login.disabled=true;message.textContent="正在啟動 Google 登入…";
