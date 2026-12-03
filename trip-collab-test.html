@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#f4f7fa">
+<title>旅行計畫室｜共編測試旅行</title>
+<style>
+:root{font-family:system-ui,-apple-system,"PingFang TC","Noto Sans TC",sans-serif;background:#f4f7fa;color:#233b50}
+*{box-sizing:border-box}body{margin:0;padding:20px 14px 50px}
+main{max-width:720px;margin:0 auto}.panel{background:#fff;border:1px solid #dae5ed;border-radius:20px;padding:22px;margin:14px 0;box-shadow:0 8px 24px #1c425c0a}
+h1{font-size:26px;margin:0 0 6px}h2{font-size:19px;margin:0 0 14px}p{line-height:1.65;color:#647b8d}
+.eyebrow{font-size:12px;font-weight:800;color:#396f91;letter-spacing:1px}.sub{font-size:13px;color:#647b8d;margin:3px 0 14px}
+.notice{border-left:4px solid #396f91;background:#ebf3f8;padding:12px 14px;border-radius:8px;font-size:13px;line-height:1.7}
+button{font:inherit;cursor:pointer}.button{border:0;border-radius:11px;background:#396f91;color:white;padding:11px 14px;font-weight:700}.button:disabled{opacity:.5;cursor:not-allowed}.button.secondary{background:#eaf1f5;color:#234e6b}.button.danger{background:#fff0ed;color:#a53834}
+.actions{display:flex;gap:9px;flex-wrap:wrap}.actions>button{flex:1}.status{background:#f4f7fa;border-radius:11px;padding:11px 13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:13px;margin:12px 0}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:3px 0 8px}.day{flex:none;border:1px solid #dae5ed;border-radius:12px;background:white;color:#396f91;padding:10px 13px;font-weight:700;min-width:82px}.day.active{background:#396f91;color:white;border-color:#396f91}
+.entry{border:1px solid #dae5ed;border-radius:13px;padding:15px;margin:10px 0;background:white}
+.entry-head{display:flex;align-items:flex-start;gap:12px;justify-content:space-between}
+.entry-time{border-radius:8px;background:#eaf1f5;color:#275c7d;font-weight:800;padding:6px 8px;white-space:nowrap;font-size:13px}
+.entry-title{font-weight:800;font-size:16px;word-break:break-word}.entry-note{white-space:pre-wrap;overflow-wrap:anywhere;color:#647b8d;font-size:13px;margin:8px 0 12px}
+.controls{display:flex;gap:8px;margin-top:12px}.controls button{padding:7px 11px;font-size:12px;border:0;border-radius:9px}
+.empty{color:#647b8d;background:#f4f7fa;text-align:center;border-radius:12px;padding:28px 12px}
+label{display:block;font-size:13px;font-weight:750;margin:12px 0 6px}
+input,textarea,select{font:inherit;border:1px solid #c9d9e5;border-radius:10px;padding:11px 12px;width:100%;background:white;color:#233b50}
+textarea{min-height:85px;resize:vertical}.fieldrow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.small{font-size:12px;color:#647b8d}a{color:#396f91}
+</style></head>
+<body>
+<main>
+<header class="panel">
+  <div class="eyebrow">TRAVEL TOGETHER · V4 TEST</div>
+  <h1>✈️ 旅行計畫室</h1>
+  <p class="sub">測試旅行｜5 天每日行程共編</p>
+  <div class="notice">這是獨立測試區，不會讀寫你原本的大阪團、滑雪團等正式行程。目前只有兩位全站管理者可以操作，其他受邀旅伴功能尚未開發。請只輸入測試內容。</div>
+  <div id="accountStatus" class="status" role="status" aria-live="polite">正在檢查登入狀態…</div>
+  <div class="actions"><button id="login" class="button" disabled>使用 Google 登入</button><button id="logout" class="button secondary" disabled>登出</button></div>
+</header>
+<section id="workspace" hidden>
+  <div class="panel">
+    <h2>每日行程 <span id="count" class="small"></span></h2>
+    <nav class="tabs" id="dayTabs" aria-label="選擇行程天數"></nav>
+    <div id="list" aria-live="polite"><div class="empty">正在連接資料庫…</div></div>
+  </div>
+  <section class="panel" aria-label="新增或編輯行程">
+    <h2 id="formTitle">新增測試行程</h2>
+    <form id="entryForm">
+      <div class="fieldrow">
+        <div><label for="day">第幾天</label><select id="day" required><option value="1">Day 1</option><option value="2">Day 2</option><option value="3">Day 3</option><option value="4">Day 4</option><option value="5">Day 5</option></select></div>
+        <div><label for="time">時間</label><input type="time" id="time" required value="09:00"></div>
+      </div>
+      <label for="title">行程名稱</label><input id="title" maxlength="80" required placeholder="例如：一起吃午餐">
+      <label for="note">備註（選填）</label><textarea id="note" maxlength="300" placeholder="例如：集合地點、測試備註"></textarea>
+      <div class="actions"><button class="button" id="save" type="submit" disabled>儲存並同步</button><button class="button secondary" id="cancel" type="button" hidden>取消編輯</button></div>
+    </form>
+    <div id="writeStatus" class="status" role="status" aria-live="polite">等待登入並連接資料庫。</div>
+  </section>
+</section>
+<p class="small">測試功能：新增、編輯、刪除與即時同步。多人同時修改同一筆行程的衝突保護、旅伴邀請、版本復原尚未完成。</p>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,query,limit,onSnapshot,addDoc,updateDoc,deleteDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+const firebaseConfig={"apiKey":"AIzaSyCl_0TidZ9o1yVvr4usTnsI98dHbtbr01Q","authDomain":"travel-together-dd05e.firebaseapp.com","projectId":"travel-together-dd05e","storageBucket":"travel-together-dd05e.firebasestorage.app","messagingSenderId":"627023543121","appId":"1:627023543121:web:2b6802b6c520803d1cb170"};
+const $=id=>document.getElementById(id);
+const accountStatus=$("accountStatus"),login=$("login"),logout=$("logout"),workspace=$("workspace");
+const tabs=$("dayTabs"),list=$("list"),count=$("count"),dayField=$("day"),timeField=$("time"),titleField=$("title"),noteField=$("note");
+const form=$("entryForm"),formTitle=$("formTitle"),save=$("save"),cancel=$("cancel"),writeStatus=$("writeStatus");
+let currentDay=1,items=[],editingId=null,unsubscribe=null,ready=false,changeSeq=0;
+function makeButton(label,cls,onclick){const b=document.createElement("button");b.type="button";b.className=cls;b.textContent=label;b.addEventListener("click",onclick);return b;}
+function resetForm(){editingId=null;formTitle.textContent="新增測試行程";form.reset();dayField.value=String(currentDay);timeField.value="09:00";cancel.hidden=true;save.textContent="儲存並同步";}
+function fmtDate(v){return v?.toDate?.().toLocaleString("zh-TW",{hour12:false})||"";}
+function draw(){
+  tabs.replaceChildren();
+  for(let d=1;d<=5;d++){
+    const amount=items.filter(x=>x.day===d).length;
+    const b=makeButton("Day "+d+" ("+amount+")","day"+(d===currentDay?" active":""),()=>{currentDay=d;resetForm();draw();});
+    b.setAttribute("aria-pressed",String(d===currentDay));tabs.append(b);
+  }
+  const today=items.filter(x=>x.day===currentDay).sort((a,b)=>String(a.time||"").localeCompare(String(b.time||""))||String(a.createdAt?.seconds||"").localeCompare(String(b.createdAt?.seconds||"")));
+  count.textContent="共 "+items.length+" 筆測試行程";
+  list.replaceChildren();
+  if(!today.length){const empty=document.createElement("div");empty.className="empty";empty.textContent="這一天還沒有行程，請在下方新增一筆測試資料。";list.append(empty);}
+  for(const entry of today){
+    const card=document.createElement("article");card.className="entry";
+    const top=document.createElement("div");top.className="entry-head";
+    const t=document.createElement("span");t.className="entry-time";t.textContent=entry.time||"--:--";
+    const info=document.createElement("div");info.style.flex="1";
+    const title=document.createElement("div");title.className="entry-title";title.textContent=entry.title;
+    info.append(title);top.append(t,info);card.append(top);
+    if(entry.note){const note=document.createElement("div");note.className="entry-note";note.textContent=entry.note;card.append(note);}
+    const details=document.createElement("div");details.className="small";details.textContent=entry.updatedAt?"更新於 "+fmtDate(entry.updatedAt):"正在同步…";card.append(details);
+    const controls=document.createElement("div");controls.className="controls";
+    controls.append(makeButton("編輯","button secondary",()=>{editingId=entry.id;formTitle.textContent="編輯測試行程";dayField.value=String(entry.day);timeField.value=entry.time;titleField.value=entry.title;noteField.value=entry.note||"";cancel.hidden=false;save.textContent="儲存修改";form.scrollIntoView({behavior:"smooth",block:"start"});}));
+    controls.append(makeButton("刪除","button danger",async()=>{
+      if(!confirm("確定刪除「"+entry.title+"」這筆測試行程？"))return;
+      writeStatus.textContent="正在刪除…";
+      try{await deleteDoc(doc(db,"demo_trips","test_001","itinerary",entry.id));if(editingId===entry.id)resetForm();writeStatus.textContent="✅ 已刪除，其他裝置將同步更新。";}
+      catch(err){writeStatus.textContent="刪除失敗："+(err.code||err.message);}
+    }));
+    card.append(controls);list.append(card);
+  }
+}
+let auth,db,itemsRef;
+try{
+  const app=initializeApp(firebaseConfig);auth=getAuth(app);db=getFirestore(app);
+  itemsRef=collection(db,"demo_trips","test_001","itinerary");
+  const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
+  login.addEventListener("click",async()=>{login.disabled=true;try{await signInWithPopup(auth,provider);}catch(err){accountStatus.textContent="登入失敗："+(err.code||err.message);login.disabled=false;}});
+  logout.addEventListener("click",async()=>{try{await signOut(auth);}catch(err){accountStatus.textContent="登出失敗："+(err.code||err.message);}});
+  cancel.addEventListener("click",()=>resetForm());
+  onAuthStateChanged(auth,async user=>{
+    changeSeq++;const seq=changeSeq;
+    if(unsubscribe){unsubscribe();unsubscribe=null;}
+    ready=false;items=[];workspace.hidden=true;save.disabled=true;login.disabled=!!user;logout.disabled=!user;
+    if(!user){accountStatus.textContent="尚未登入。請使用你的管理者 Google 帳號登入。";return;}
+    accountStatus.textContent="已登入，正在確認全站管理者身分…";
+    try{
+      const admin=await getDoc(doc(db,"admins",user.uid));
+      if(seq!==changeSeq||auth.currentUser?.uid!==user.uid)return;
+      if(!admin.exists()||admin.data().role!=="super_admin"){accountStatus.textContent="這個帳號不是全站管理者；目前的測試頁只開放你和小羊使用。";return;}
+      accountStatus.textContent="👑 全站管理者驗證成功，正在同步測試行程…";
+      workspace.hidden=false;resetForm();writeStatus.textContent="正在建立即時連線…";
+      unsubscribe=onSnapshot(query(itemsRef,limit(100)),snap=>{
+        if(seq!==changeSeq)return;
+        items=snap.docs.map(x=>({id:x.id,...x.data()}));ready=true;save.disabled=false;writeStatus.textContent="✅ 已連線；新增或修改行程後會自動同步。";
+        accountStatus.textContent="👑 全站管理者｜已連線";
+        draw();
+      },err=>{
+        if(seq!==changeSeq)return;
+        ready=false;save.disabled=true;
+        accountStatus.textContent="👑 已驗證管理者，但行程資料無法讀取。";
+        writeStatus.textContent="⚠️ "+(err.code||err.message)+"。請確認已發布新增的測試行程安全規則。";
+      });
+    }catch(err){if(seq!==changeSeq)return;accountStatus.textContent="管理者驗證失敗："+(err.code||err.message);}
+  });
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();if(!auth.currentUser||!ready||save.disabled)return;
+    const day=Number(dayField.value),time=timeField.value,title=titleField.value.trim(),note=noteField.value.trim();
+    if(!Number.isInteger(day)||day<1||day>5||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)||!title||title.length>80||note.length>300){
+      writeStatus.textContent="請確認第幾天、時間與行程名稱填寫正確。";return;
+    }
+    save.disabled=true;writeStatus.textContent="正在儲存…";
+    try{
+      const uid=auth.currentUser.uid;
+      if(editingId){
+        await updateDoc(doc(db,"demo_trips","test_001","itinerary",editingId),{day,time,title,note,updatedAt:serverTimestamp(),updatedBy:uid});
+      }else{
+        await addDoc(itemsRef,{day,time,title,note,createdAt:serverTimestamp(),createdBy:uid,updatedAt:serverTimestamp(),updatedBy:uid});
+      }
+      currentDay=day;resetForm();draw();writeStatus.textContent="✅ 已儲存，其他管理者的畫面應自動更新。";
+    }catch(err){writeStatus.textContent="儲存失敗："+(err.code||err.message)+"。請檢查安全規則。";}
+    finally{save.disabled=!ready;}
+  });
+}catch(err){accountStatus.textContent="初始化失敗："+(err.code||err.message);}
+</script>
+</body></html>
