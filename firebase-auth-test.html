@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>旅行計畫室｜Google 登入測試</title>
+<style>
+:root{font-family:system-ui,"PingFang TC","Noto Sans TC",sans-serif;background:#f4f7fa;color:#233b50}
+*{box-sizing:border-box}body{min-height:100vh;display:grid;place-items:center;margin:0;padding:20px}
+main{width:min(100%,430px);background:white;border:1px solid #dce6ed;border-radius:20px;padding:28px;box-shadow:0 12px 38px #244e6712}
+h1{font-size:24px;margin-top:0}p{line-height:1.65;color:#63798c}
+button{width:100%;border:0;background:#396f91;color:white;border-radius:12px;padding:12px;font:inherit;font-weight:700;margin:8px 0;cursor:pointer}
+button.secondary{background:#eaf1f5;color:#234e6b}button:disabled{opacity:.45;cursor:not-allowed}
+#status{background:#f4f7fa;white-space:pre-wrap;overflow-wrap:anywhere;padding:15px;border-radius:12px;font-size:14px;line-height:1.7}
+small{color:#63798c}
+</style>
+</head>
+<body><main>
+<h1>✈️ 旅行計畫室</h1>
+<p>Firebase Google 登入測試｜V4.0 前置測試</p>
+<p>這個頁面只測試登入，不會讀取、修改、分享或同步任何旅行資料，也不會直接授予管理者權限。</p>
+<div id="status" role="status" aria-live="polite">正在檢查登入狀態…</div>
+<button id="login" disabled>使用 Google 帳號登入</button>
+<button id="logout" class="secondary" disabled>登出</button>
+<small>此為開發測試檔。若 Safari 封鎖彈出視窗，請允許彈出視窗後再試一次。</small>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+const firebaseConfig={"apiKey":"AIzaSyCl_0TidZ9o1yVvr4usTnsI98dHbtbr01Q","authDomain":"travel-together-dd05e.firebaseapp.com","projectId":"travel-together-dd05e","storageBucket":"travel-together-dd05e.firebasestorage.app","messagingSenderId":"627023543121","appId":"1:627023543121:web:2b6802b6c520803d1cb170"};
+const message=document.getElementById("status"),login=document.getElementById("login"),logout=document.getElementById("logout");
+try{
+ const app=initializeApp(firebaseConfig),auth=getAuth(app),provider=new GoogleAuthProvider();
+ provider.setCustomParameters({prompt:"select_account"});
+ onAuthStateChanged(auth,user=>{
+  message.textContent=user?"✅ 已登入："+(user.displayName||"Google 使用者")+"\n這只是登入測試，共編尚未啟用。":"尚未登入，請點選 Google 登入。";
+  login.disabled=!!user;logout.disabled=!user;
+ },error=>{message.textContent="登入狀態錯誤："+(error.code||error.message);login.disabled=false;});
+ login.addEventListener("click",async()=>{
+  login.disabled=true;message.textContent="正在啟動 Google 登入…";
+  try{await signInWithPopup(auth,provider);}
+  catch(error){message.textContent="登入失敗："+(error.code||error.message)+(error.code==="auth/popup-blocked"?"\n請在 Safari 允許彈出式視窗。":"");login.disabled=false;}
+ });
+ logout.addEventListener("click",async()=>{try{await signOut(auth);}catch(error){message.textContent="登出失敗："+(error.code||error.message);}});
+}catch(error){message.textContent="Firebase 初始化錯誤："+(error.code||error.message);}
+</script>
+</body>
+</html>
