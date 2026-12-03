@@ -1,0 +1,116 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>旅行計畫室｜旅伴邀請測試</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,"PingFang TC",sans-serif;background:#f3f6f9;color:#213c52;margin:0;padding:14px 12px 50px}main{max-width:720px;margin:auto}
+section,header{padding:20px;background:#fff;border:1px solid #dbe5ed;border-radius:18px;margin:12px 0}h1{font-size:24px;margin:4px 0}h2{font-size:19px;margin:0 0 14px}.muted,small{color:#617a8e}p{line-height:1.65}
+.info{background:#eaf3f8;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.65}.state{padding:12px;border-radius:11px;background:#f3f6f9;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0;font-size:13px}
+button,input,textarea,select{font:inherit}button{border:0;border-radius:10px;background:#316f91;color:#fff;padding:11px 15px;font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}.secondary{background:#e6eef4;color:#245371}.danger{background:#fff0ec;color:#a33329}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.row>button{flex:1}.entry{border:1px solid #dbe5ed;border-radius:11px;padding:13px;margin:10px 0}.title{font-weight:750}.meta{font-size:12px;color:#617a8e;margin:7px 0;overflow-wrap:anywhere}
+label{display:block;font-size:13px;font-weight:750;margin:13px 0 5px}input,select,textarea{width:100%;padding:12px;border:1px solid #cad9e4;border-radius:10px;background:white;color:#213c52}textarea{min-height:80px}.days{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}.days button{flex:none;background:#e6eef4;color:#245371;padding:10px 12px}.days button.active{background:#316f91;color:#fff}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.warning{font-size:12px;color:#9a542e}
+</style></head><body><main>
+<header><small>TRAVEL TOGETHER · V4 INVITE TEST</small><h1>✈️ 旅伴共編測試</h1><p class="muted">固定測試旅行・5 天行程・LINE 分享邀請連結</p><div class="info">這是測試區，與正式 V3.3 旅行分開。管理者可以產生邀請連結；一般旅伴先登入 Google，再選擇加入。邀請連結可轉傳，請只分享給信任的人。</div>
+<div id="status" class="state" role="status" aria-live="polite">正在檢查登入狀態…</div><div class="row"><button id="login" disabled>Google 登入</button><button id="logout" class="secondary" disabled>登出</button></div></header>
+<section id="joinPanel" hidden><h2>加入測試旅行</h2><p id="joinInfo"></p><button id="joinBtn" disabled>加入旅行</button><div id="joinStatus" class="state">等待加入。</div></section>
+<section id="adminPanel" hidden><h2>管理者｜產生旅伴邀請</h2><label for="inviteRole">邀請權限</label><select id="inviteRole"><option value="viewer">僅能查看</option><option value="editor">可以共同編輯</option></select>
+<p class="muted">連結有效期 7 天；可以停用尚未使用的邀請連結，但已加入的旅伴需另外撤銷權限。</p><button id="makeInvite">建立邀請連結</button><div id="inviteStatus" class="state">尚未建立邀請。</div><div id="invites"></div>
+<h2 style="margin-top:24px">已加入旅伴</h2><div id="members" class="muted">載入中…</div></section>
+<section id="tripPanel" hidden><h2>測試旅行每日行程 <small id="access"></small></h2><nav id="tabs" class="days"></nav><div id="entries"></div></section>
+<section id="editPanel" hidden><h2 id="editHeading">新增行程</h2><form id="form"><div class="two"><div><label for="day">天數</label><select id="day"><option value="1">Day 1</option><option value="2">Day 2</option><option value="3">Day 3</option><option value="4">Day 4</option><option value="5">Day 5</option></select></div><div><label for="time">時間</label><input id="time" type="time" value="09:00" required></div></div><label for="title">行程名稱</label><input id="title" required maxlength="80" placeholder="例如：測試餐廳"><label for="note">備註</label><textarea id="note" maxlength="300"></textarea><div class="row"><button type="submit" id="save">儲存並同步</button><button type="button" class="secondary" id="cancel" hidden>取消編輯</button></div></form><div id="editStatus" class="state">準備就緒。</div></section>
+<p class="warning">這是權限功能原型，未完成正式旅行資料搬移、同時編輯衝突保護、完整稽核歷史和自動備份。請勿放入真實個資。</p>
+</main><script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getFirestore,doc,collection,getDoc,onSnapshot,query,limit,setDoc,addDoc,updateDoc,deleteDoc,serverTimestamp,Timestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+const config={"apiKey":"AIzaSyCl_0TidZ9o1yVvr4usTnsI98dHbtbr01Q","authDomain":"travel-together-dd05e.firebaseapp.com","projectId":"travel-together-dd05e","storageBucket":"travel-together-dd05e.firebasestorage.app","messagingSenderId":"627023543121","appId":"1:627023543121:web:2b6802b6c520803d1cb170"};
+const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id);
+const base=["demo_trips","test_001"];
+const ref=(...p)=>doc(db,...base,...p),col=(...p)=>collection(db,...base,...p);
+const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
+const raw=new URLSearchParams(location.hash.slice(1)).get("invite");const inviteId=raw&&/^[a-f0-9-]{36}$/.test(raw)?raw:null;
+let uid=null,isAdmin=false,role=null,invitation=null,entries=[],day=1,editing=null,unsubs=[],revision=0;
+const escapeErr=e=>String(e?.code||e?.message||e);
+function say(id,text){$(id).textContent=text;}
+function btn(text,fn,cls="secondary"){const b=document.createElement("button");b.type="button";b.className=cls;b.textContent=text;b.onclick=fn;return b;}
+function stop(){for(const f of unsubs)f();unsubs=[];}
+function resetForm(){$("form").reset();$("day").value=String(day);$("time").value="09:00";editing=null;say("editHeading","新增行程");$("cancel").hidden=true;}
+function render(){
+  $("tabs").replaceChildren();for(let d=1;d<=5;d++){const b=btn("Day "+d,()=>{day=d;resetForm();render()},d===day?"active":"");$("tabs").append(b);}
+  const a=entries.filter(x=>x.day===day).sort((x,y)=>x.time.localeCompare(y.time));
+  $("entries").replaceChildren();if(!a.length){const e=document.createElement("p");e.className="muted";e.textContent="這一天還沒有測試行程。";$("entries").append(e);}
+  for(const e of a){
+    const card=document.createElement("article");card.className="entry";const name=document.createElement("div");name.className="title";name.textContent=e.time+"　"+e.title;card.append(name);
+    if(e.note){const note=document.createElement("p");note.textContent=e.note;card.append(note);}
+    if(role==="editor"||isAdmin){const actions=document.createElement("div");actions.className="row";
+      actions.append(btn("編輯",()=>{editing=e.id;$("day").value=String(e.day);$("time").value=e.time;$("title").value=e.title;$("note").value=e.note||"";say("editHeading","修改行程");$("cancel").hidden=false;$("editPanel").scrollIntoView({behavior:"smooth"});}));
+      actions.append(btn("刪除",async()=>{if(!confirm("確定刪除「"+e.title+"」？"))return;try{await deleteDoc(ref("itinerary",e.id));}catch(err){say("editStatus","刪除失敗："+escapeErr(err));}},"danger"));card.append(actions);}
+    $("entries").append(card);
+  }
+}
+function watchTrip(){
+  $("tripPanel").hidden=false;$("editPanel").hidden=!(isAdmin||role==="editor");
+  say("access",isAdmin?"管理者":role==="editor"?"可共同編輯":"僅能查看");
+  const unsub=onSnapshot(query(col("itinerary"),limit(100)),snap=>{entries=snap.docs.map(d=>({id:d.id,...d.data()}));render();},e=>say("status","行程讀取失敗："+escapeErr(e)+"；請確認已發布新版規則。"));unsubs.push(unsub);
+}
+function addWatchAdmins(){
+  const u1=onSnapshot(query(col("invites"),limit(50)),snap=>{
+    $("invites").replaceChildren();
+    for(const d of snap.docs){const x=d.data(),item=document.createElement("div");item.className="entry";const label=document.createElement("div");label.textContent=(x.role==="editor"?"可編輯":"僅查看")+"｜"+(x.active?"有效／請檢查到期日":"已停用");item.append(label);
+      const info=document.createElement("div");info.className="meta";info.textContent="有效期限："+(x.expiresAt?.toDate()?.toLocaleString("zh-TW")||"同步中")+"　ID："+d.id.slice(0,8);item.append(info);
+      if(x.active){item.append(btn("複製邀請連結",()=>copyInvite(d.id)));item.append(" ");item.append(btn("停用連結",async()=>{if(confirm("確定停用這個邀請連結？已加入的旅伴不會自動退出。"))try{await updateDoc(ref("invites",d.id),{active:false});}catch(e){say("inviteStatus","停用失敗："+escapeErr(e));}},"danger"));}
+      $("invites").append(item);}
+  },e=>say("inviteStatus","邀請清單載入失敗："+escapeErr(e)));
+  const u2=onSnapshot(query(col("members"),limit(100)),snap=>{
+    $("members").replaceChildren();
+    if(snap.empty)say("members","尚無一般旅伴。");
+    for(const d of snap.docs){const item=document.createElement("div");item.className="entry";const name=document.createElement("div");name.className="meta";name.textContent="帳號 UID："+d.id+"｜"+(d.data().role==="editor"?"可編輯":"僅查看");item.append(name);
+      item.append(btn("移除旅伴權限",async()=>{if(confirm("確定移除這個旅伴的測試旅行權限？"))try{await deleteDoc(ref("members",d.id));}catch(e){say("inviteStatus","移除失敗："+escapeErr(e));}},"danger"));$("members").append(item);}
+  },e=>say("members","旅伴清單載入失敗："+escapeErr(e)));
+  unsubs.push(u1,u2);
+}
+async function copyInvite(id){const url=location.origin+location.pathname+"#invite="+id;try{await navigator.clipboard.writeText(url);say("inviteStatus","✅ 已複製連結，可貼到 LINE。");}catch(e){say("inviteStatus","請手動複製連結："+url);}}
+async function inspectInvite(){
+  if(!inviteId)return;try{const snap=await getDoc(ref("invites",inviteId));if(!snap.exists())throw Error("邀請不存在或已失效");const x=snap.data();if(!x.active||!x.expiresAt||x.expiresAt.toMillis()<Date.now())throw Error("邀請連結已失效或過期");
+    invitation=x;$("joinPanel").hidden=false;say("joinInfo","你收到一個測試旅行的邀請。權限："+(x.role==="editor"?"共同編輯":"僅能查看")+"。加入後即使連結失效，成員資格仍會保留，直到管理者移除。");$("joinBtn").disabled=false;
+  }catch(e){$("joinPanel").hidden=false;$("joinBtn").disabled=true;say("joinInfo","這個邀請目前不可用。");say("joinStatus",escapeErr(e));}}
+async function startFor(user){
+  revision++;const rev=revision;stop();uid=user?.uid||null;isAdmin=false;role=null;invitation=null;entries=[];
+  for(const id of ["joinPanel","adminPanel","tripPanel","editPanel"])$(id).hidden=true;
+  $("login").disabled=!!user;$("logout").disabled=!user;
+  if(!user){say("status","請先使用 Google 帳號登入。");if(inviteId)say("status","你收到旅行邀請，請先使用 Google 登入才能加入。");return;}
+  say("status","正在檢查旅行權限…");
+  try{
+    const adminDoc=await getDoc(doc(db,"admins",uid));if(rev!==revision)return;
+    isAdmin=adminDoc.exists()&&adminDoc.data().role==="super_admin";
+    if(isAdmin){role="editor";say("status","👑 全站管理者｜可建立邀請並編輯測試行程。");$("adminPanel").hidden=false;addWatchAdmins();watchTrip();return;}
+    const memberDoc=await getDoc(ref("members",uid));if(rev!==revision)return;
+    if(memberDoc.exists()&&["viewer","editor"].includes(memberDoc.data().role)){role=memberDoc.data().role;say("status","✅ 已加入測試旅行｜"+(role==="editor"?"可以編輯":"只能查看"));watchTrip();return;}
+    say("status","目前尚未加入這個旅行。");if(inviteId)await inspectInvite();
+  }catch(e){if(rev!==revision)return;say("status","權限檢查失敗："+escapeErr(e));}
+}
+$("login").onclick=async()=>{try{await signInWithPopup(auth,provider);}catch(e){say("status","登入失敗："+escapeErr(e));$("login").disabled=false;}};
+$("logout").onclick=async()=>{try{await signOut(auth);}catch(e){say("status","登出失敗："+escapeErr(e));}};
+$("makeInvite").onclick=async()=>{
+  $("makeInvite").disabled=true;
+  try{const id=crypto.randomUUID(),r=$("inviteRole").value,expiresAt=Timestamp.fromMillis(Date.now()+6*24*60*60*1000);
+    await setDoc(ref("invites",id),{role:r,active:true,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid,expiresAt});
+    await copyInvite(id);
+  }catch(e){say("inviteStatus","建立邀請失敗："+escapeErr(e)+"。請先確認新版規則已發布。");}
+  finally{$("makeInvite").disabled=false;}
+};
+$("joinBtn").onclick=async()=>{
+  if(!inviteId||!invitation||!uid)return;$("joinBtn").disabled=true;say("joinStatus","正在加入…");
+  try{await setDoc(ref("members",uid),{role:invitation.role,inviteId,joinedAt:serverTimestamp()});history.replaceState(null,"",location.pathname);await startFor(auth.currentUser);}
+  catch(e){say("joinStatus","加入失敗："+escapeErr(e));$("joinBtn").disabled=false;}
+};
+$("cancel").onclick=resetForm;
+$("form").onsubmit=async e=>{
+  e.preventDefault();if(!(isAdmin||role==="editor"))return;
+  const data={day:Number($("day").value),time:$("time").value,title:$("title").value.trim(),note:$("note").value.trim(),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid};
+  if(!data.title||data.title.length>80||data.note.length>300)return;
+  $("save").disabled=true;
+  try{if(editing)await updateDoc(ref("itinerary",editing),data);else await addDoc(col("itinerary"),{...data,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});day=data.day;resetForm();say("editStatus","✅ 已同步");}
+  catch(err){say("editStatus","儲存失敗："+escapeErr(err));}
+  finally{$("save").disabled=false;}
+};
+onAuthStateChanged(auth,startFor);
+</script></body></html>
