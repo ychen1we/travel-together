@@ -29,7 +29,7 @@ textarea{min-height:83px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12p
 <button id="joinBtn" disabled>接受邀請並加入</button><div id="joinStatus" class="state">等待加入。</div></section>
 <section class="panel" id="dashboard" hidden>
 <h2>我的測試旅行</h2><p class="small">管理者可查看全部測試旅行；一般旅伴的已加入清單由 Firebase 雲端儲存，換裝置登入也會顯示。</p>
-<div id="trips"></div>
+<div id="trips"></div><div id="recoverPanel" hidden><h3>找回已加入的旅行</h3><p class="small">如果以前從 LINE 或 Safari 私人瀏覽加入，舊資料可能沒轉進雲端。請貼上當時的旅行邀請網址；已加入的帳號可以重新登記雲端清單，不需要重新取得權限。</p><label for="recoverUrl">當初的邀請網址</label><input type="url" id="recoverUrl" placeholder="https://.../multi-trip-test.html#trip=...&invite=..."><button id="recoverBtn" type="button">檢查並恢復</button><div id="recoverStatus" class="state">只會恢復你本來就有成員資格的旅行。</div></div>
 <section id="createSection" hidden>
 <h2>建立新旅行</h2><form id="createForm"><label for="tripName">旅行名稱</label><input id="tripName" maxlength="60" placeholder="例如：A 團測試" required>
 <label for="tripDays">旅行天數</label><select id="tripDays"><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>1</option></select><button type="submit" id="createBtn">新增旅行</button></form>
@@ -38,14 +38,14 @@ textarea{min-height:83px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12p
 <div id="adminControls" hidden><h3>邀請旅伴加入這趟旅行</h3>
 <label for="inviteRole">旅伴權限</label><select id="inviteRole"><option value="viewer">僅查看</option><option value="editor">共同編輯</option></select>
 <button id="inviteBtn">建立 7 天邀請連結</button><div id="inviteStatus" class="state">尚未產生邀請。</div>
-<div id="invites"></div><h3>這趟旅行的旅伴</h3><div id="members"></div></div>
+<div id="invites"></div><button id="copyRecovery" class="btn-alt" type="button">複製已加入旅伴的清單恢復連結</button><p class="small">這個連結只能幫「已經是本趟旅伴」的人找回清單，不會讓新帳號自動加入。</p><h3>這趟旅行的旅伴</h3><div id="members"></div></div>
 <h3>每日行程</h3><nav class="days" id="days"></nav><div id="entries"></div>
 <div id="editPanel" hidden><h3 id="editHeading">新增行程</h3><form id="entryForm"><div class="two"><div><label for="day">第幾天</label><select id="day"></select></div><div><label for="time">時間</label><input id="time" type="time" value="09:00" required></div></div>
 <label for="title">行程名稱</label><input id="title" maxlength="80" required placeholder="例如：測試午餐">
 <label for="note">備註</label><textarea id="note" maxlength="300"></textarea>
 <div class="row"><button type="submit" id="save">儲存並同步</button><button class="btn-alt" type="button" id="cancel" hidden>取消編輯</button></div></form></div>
 <div id="tripStatus" class="state">尚未開啟旅行。</div></section>
-<p class="warning">測試限制：首次從舊測試版轉到本頁，需先在曾加入旅行的原裝置登入一次完成雲端清單補登記。邀請到期不會移除已加入旅伴；管理者可單獨移除。正式版仍需完成資料遷移、衝突保護、歷史與備份。</p>
+<p class="warning">測試限制：首次從舊測試版轉到本頁，可在原裝置自動補登記，或使用「找回已加入的旅行」功能確認成員資格後登記。邀請到期不會移除已加入旅伴；管理者可單獨移除。正式版仍需完成資料遷移、衝突保護、歷史與備份。</p>
 </main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
@@ -88,6 +88,25 @@ async function importOldLocalList(){
   }
 }
 function inviteUrl(id,key){return location.origin+location.pathname+"#trip="+encodeURIComponent(id)+"&invite="+encodeURIComponent(key);}
+function recoveryUrl(id){return location.origin+location.pathname+"#trip="+encodeURIComponent(id);}
+async function restoreMembership(id){
+  if(!idOkay(id)||!user||admin)throw Error("請用已加入旅行的一般旅伴帳號登入。");
+  const membership=await getDoc(child(id,"members",user.uid));
+  if(!membership.exists())throw Error("這個帳號不是這趟旅行的成員，無法恢復。請管理者重新邀請。");
+  await recordInCloud(id);
+  await loadTrips();
+  return true;
+}
+function parseTripLink(raw){
+  try{
+    const u=new URL(raw,location.href);
+    if(u.origin!==location.origin)throw Error("網址來源不正確");
+    const p=new URLSearchParams(u.hash.replace(/^#/,""));
+    const id=p.get("trip");
+    if(!idOkay(id))throw Error("網址缺少有效的旅行識別碼");
+    return id;
+  }catch(e){throw Error("請貼上完整的測試旅行邀請網址。 "+err(e));}
+}
 async function copy(text){try{await navigator.clipboard.writeText(text);return true;}catch{return false;}}
 async function authChanged(u){
   epoch++;const token=epoch;stop();user=u;admin=false;activeId=null;activeData=null;role=null;entries=[];
@@ -99,11 +118,14 @@ async function authChanged(u){
     const a=await getDoc(doc(db,"admins",u.uid));if(token!==epoch)return;
     admin=a.exists()&&a.data().role==="super_admin";
     say("status",admin?"👑 全站管理者，可管理全部測試旅行。":"一般旅伴：只能查看已加入的測試旅行。");
-    $("dashboard").hidden=false;$("createSection").hidden=!admin;
+    $("dashboard").hidden=false;$("createSection").hidden=!admin;$("recoverPanel").hidden=admin;
     await importOldLocalList();if(token!==epoch)return;
     await loadTrips();if(token!==epoch)return;
     if(idOkay(incomingTrip)&&idOkay(incomingInvite)){
       await handleInvite(incomingTrip,incomingInvite);
+    }else if(idOkay(incomingTrip)&&!admin){
+      try{await restoreMembership(incomingTrip);say("recoverStatus","✅ 已恢復這趟旅行的雲端清單。");history.replaceState(null,"",location.pathname);}
+      catch(e){say("recoverStatus","無法恢復："+err(e));}
     }
   }catch(e){say("status","登入後權限檢查失敗："+err(e));}
 }
@@ -128,7 +150,7 @@ async function loadTrips(){
       if(notJoined)say("status","已登入｜有 "+notJoined+" 筆舊清單項目目前無法存取，已自動隱藏。");
     }
     $("trips").replaceChildren();
-    if(!trips.length){const p=document.createElement("p");p.textContent=admin?"尚未建立任何測試旅行。":"尚無這台裝置記錄的已加入旅行，請透過邀請連結加入。";$("trips").append(p);}
+    if(!trips.length){const p=document.createElement("p");p.textContent=admin?"尚未建立任何測試旅行。":"雲端清單目前沒有旅行。若之前已受邀加入，請使用下方「找回已加入的旅行」。";$("trips").append(p);}
     for(const t of trips){const box=document.createElement("div");box.className="entry";
       const h=document.createElement("h3");h.textContent=t.name;const info=document.createElement("div");info.className="meta";info.textContent=t.days+" 天行程";box.append(h,info,button("進入這趟旅行",()=>openTrip(t.id)));$("trips").append(box);}
   }catch(e){say("trips","旅行清單讀取失敗："+err(e)+"。請確認新版 Firestore 規則已發布。");}
@@ -207,6 +229,18 @@ function watchAdmin(id){
       box.append(button("移除這趟旅行的權限",async()=>{if(!confirm("確定移除這個帳號對本趟旅行的權限？"))return;try{const batch=writeBatch(db);batch.delete(child(id,"members",d.id));batch.delete(doc(db,"v4_user_trip_lists",d.id,"items",id));await batch.commit();}catch(er){say("inviteStatus","移除失敗："+err(er));}},"btn-danger"));$("members").append(box);}
   },e=>say("members","成員清單載入失敗："+err(e)));unsubs.push(u1,u2);
 }
+$("recoverBtn").onclick=async()=>{
+  $("recoverBtn").disabled=true;say("recoverStatus","正在確認成員資格…");
+  try{const id=parseTripLink($("recoverUrl").value.trim());await restoreMembership(id);
+    say("recoverStatus","✅ 已恢復雲端清單，現在可以看到這趟旅行。");}
+  catch(e){say("recoverStatus","恢復失敗："+err(e));}
+  finally{$("recoverBtn").disabled=false;}
+};
+$("copyRecovery").onclick=async()=>{
+  if(!admin||!activeId)return;
+  const link=recoveryUrl(activeId);
+  say("inviteStatus",await copy(link)?"✅ 已複製恢復連結，可傳給已加入的旅伴。":"請手動複製恢復連結："+link);
+};
 $("login").onclick=async()=>{try{await signInWithPopup(auth,provider)}catch(e){say("status","登入失敗："+err(e));$("login").disabled=false;}};
 $("logout").onclick=async()=>{try{await signOut(auth);}catch(e){say("status","登出失敗："+err(e));}};
 $("back").onclick=async()=>{stop();activeId=null;$("tripPanel").hidden=true;$("dashboard").hidden=false;await loadTrips();};
