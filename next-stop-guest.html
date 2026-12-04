@@ -1,66 +1,164 @@
 <!doctype html>
-<html lang="zh-Hant">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<title>下一站去哪｜訪客行程</title>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>下一站去哪｜免登入查看</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#233b50;font-family:system-ui,-apple-system,"PingFang TC",sans-serif;line-height:1.6}
-main{max-width:850px;margin:auto;padding:0 16px 70px}
-header{background:linear-gradient(110deg,#dceaf4,#f7f2ec);padding:29px 25px;margin:0 -16px 20px;border-radius:0 0 24px 24px}
-h1{font-size:clamp(26px,6vw,36px);margin:6px 0}h2{font-size:21px}h3{font-size:16px;margin:0 0 7px}
-.small,small{font-size:12px;color:#657f90}.note{font-size:13px;background:#eaf2f8;padding:14px;border-radius:13px;margin-top:18px}
-.card{background:#fff;border:1px solid #dbe5ec;border-radius:16px;margin:14px 0;padding:18px}
-.entry{padding:14px 10px;border-bottom:1px solid #e8eff4}.entry:last-child{border-bottom:0}
-.info{color:#637e8e;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
-a{color:#326e91;text-decoration:none}a:hover{text-decoration:underline}
-.state{background:#fff;border:1px solid #dbe5ec;border-radius:12px;padding:14px;margin:14px 0;font-size:14px}
-</style></head><body><main>
-<header><small>NEXT STOP · TRAVEL TOGETHER</small><h1>✈️ 下一站去哪</h1>
-<p>旅伴分享給你的旅行行程｜免登入查看</p></header>
-<div class="state" id="status" aria-live="polite">正在檢查分享連結…</div>
-<div id="content" hidden>
-<h2 id="title"></h2><p id="dates" class="small"></p>
-<div class="note">🔒 這是唯讀訪客分享，只包含行程日期、時間、名稱及地點。不含花費、航班、預訂編號、私人備註或旅伴名單。連結可能被轉傳，請勿在分享的行程名稱中填入個資。</div>
-<div id="days"></div>
-</div>
+*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#223d52;font-family:system-ui,-apple-system,"PingFang TC",sans-serif;line-height:1.65}
+main{max-width:860px;margin:0 auto;padding:0 16px 60px}
+header{margin:0 -16px 16px;padding:24px 23px 19px;background:linear-gradient(110deg,#deecf7,#f8f6f0);border-radius:0 0 24px 24px}
+header small{letter-spacing:.12em;color:#567588}header h1{font-size:clamp(26px,6vw,35px);margin:4px 0}header p{margin:0;color:#547488;font-size:13px}
+#status{margin:15px 0;background:#fff;border:1px solid #dde8f0;border-radius:12px;padding:13px;font-size:13px}
+h2{margin:10px 0;font-size:23px}h3{font-size:17px;margin:0 0 9px}
+.small{font-size:12px;color:#647e91}.share-intro{margin:13px 0 22px;padding:12px 15px;border:1px solid #dce8f1;border-radius:13px;background:#eaf3f9;font-size:12px;color:#4d6f83}
+.card{border:1px solid #dce7ef;border-radius:16px;background:#fff;margin:14px 0;padding:18px;box-shadow:0 4px 16px #24486609}
+.card>h3{border-bottom:1px solid #e6eef4;padding-bottom:10px;color:#234c67}
+.row{padding:11px 2px;border-bottom:1px solid #eaf0f4;white-space:pre-wrap;overflow-wrap:anywhere}
+.row:last-child{border-bottom:0}
+.title{font-weight:650;font-size:14px}.detail{font-size:12px;color:#607c8d;margin-top:4px}
+a{color:#25698f;overflow-wrap:anywhere;text-decoration:none}
+a:hover{text-decoration:underline}
+.empty{font-size:13px;color:#8c9dab;margin:9px 0}
+footer{margin-top:26px;color:#7893a3;font-size:12px;text-align:center}
+[hidden]{display:none!important}
+</style>
+</head><body><main>
+<header>
+ <small>TRAVEL TOGETHER · NEXT STOP</small>
+ <h1>✈️ 下一站去哪</h1>
+ <p>來自旅伴的唯讀旅行分享 · 不需要登入</p>
+</header>
+<div id="status" role="status" aria-live="polite">正在檢查分享連結…</div>
+<section id="content" hidden>
+ <h2 id="title"></h2><p id="dates" class="small"></p>
+ <div class="share-intro">🔒 本頁只能查看，無法修改。僅顯示分享者勾選的項目。持有連結的人都可以查看，也可能轉傳給其他人。</div>
+ <div id="sections"></div>
+</section>
+<footer>下一站去哪 · Travel Together · 安全唯讀分享</footer>
 </main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getFirestore,doc,onSnapshot} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-const config={"apiKey":"AIzaSyCl_0TidZ9o1yVvr4usTnsI98dHbtbr01Q","authDomain":"travel-together-dd05e.firebaseapp.com","projectId":"travel-together-dd05e","storageBucket":"travel-together-dd05e.firebasestorage.app","messagingSenderId":"627023543121","appId":"1:627023543121:web:2b6802b6c520803d1cb170"};
-const db=getFirestore(initializeApp(config));
+const app=initializeApp({"apiKey":"AIzaSyCl_0TidZ9o1yVvr4usTnsI98dHbtbr01Q","authDomain":"travel-together-dd05e.firebaseapp.com","projectId":"travel-together-dd05e","storageBucket":"travel-together-dd05e.firebasestorage.app","messagingSenderId":"627023543121","appId":"1:627023543121:web:2b6802b6c520803d1cb170"}),db=getFirestore(app);
 const $=id=>document.getElementById(id);
 const token=new URLSearchParams(location.hash.slice(1)).get("share");
-const valid=typeof token==="string"&&/^[0-9a-f-]{36}$/.test(token);
-const formatDate=x=>typeof x==="string"?x.replaceAll("-","/"):"";
-if(!valid) $("status").textContent="連結格式不正確，請向分享行程的旅伴索取新連結。";
+const tokenValid=typeof token==="string"&&/^[0-9a-f-]{36}$/.test(token);
+const text=(v)=>String(v??"");
+const line=(root,main,detail,place)=>{
+ const item=document.createElement("div");item.className="row";
+ const head=document.createElement("div");head.className="title";head.textContent=text(main);item.append(head);
+ if(detail){const sub=document.createElement("div");sub.className="detail";sub.textContent=text(detail);item.append(sub);}
+ if(place){const link=document.createElement("a");link.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(place);
+  link.target="_blank";link.rel="noopener noreferrer";link.textContent="📍 在 Google 地圖中搜尋："+place;
+  item.append(link);}
+ root.append(item);
+};
+const card=(label)=>{
+ const box=document.createElement("section");box.className="card";
+ const h=document.createElement("h3");h.textContent=label;box.append(h);$("sections").append(box);return box;
+};
+const rows=(a)=>Array.isArray(a)?a:[];
+const dateFmt=(x)=>text(x).replaceAll("-","/");
+const labels={itinerary:"每日行程與時間",places:"景點與地點",branches:"自由支線",
+ flights:"航班資訊",stays:"住宿資訊",wishlist:"想去清單",
+ packing:"行李清單",bookings:"預訂事項",expenses:"花費記帳"};
+const flying=(f)=>{
+ if(!f||typeof f!=="object")return "尚未設定";
+ return [f.airline,f.flightNo].filter(Boolean).join(" ")+"　"+[f.from,f.to].filter(Boolean).join(" → ")+
+ (f.departAt?"\n出發："+f.departAt:"")+(f.arriveAt?"\n抵達："+f.arriveAt:"");
+};
+function oldShape(p){
+ const all=rows(p.itinerary);
+ return {basic:{title:p.title,startDate:p.startDate,endDate:p.endDate,days:p.days},
+ itinerary:all.map((x,i)=>({id:"old_"+i,day:x.day,time:x.time,title:x.title})),
+ places:all.map((x,i)=>({id:"old_"+i,day:x.day,place:x.place,category:x.category}))};
+}
+function renderPublic(p){
+ const sections=p.schemaVersion===2&&p.sections&&typeof p.sections==="object"?p.sections:oldShape(p);
+ const enabled=p.schemaVersion===2&&Array.isArray(p.enabled)?p.enabled:["basic","itinerary","places"];
+ $("sections").replaceChildren();
+ const basic=enabled.includes("basic")?sections.basic:null;
+ $("title").textContent=basic?.title||"旅伴分享的旅行";
+ $("dates").textContent=basic?([dateFmt(basic.startDate),dateFmt(basic.endDate)].filter(Boolean).join(" ～ ")+"　·　"+(basic.days||"")+" 天"):"分享者未公開旅行日期";
+ const active=key=>enabled.includes(key)&&Object.prototype.hasOwnProperty.call(sections,key);
+ const placeById=new Map(active("places")?rows(sections.places).map(x=>[x.id,x]):[]);
+ if(active("itinerary")){
+  const arr=rows(sections.itinerary);const days=[...new Set(arr.map(x=>Number(x.day)||1))].sort((a,b)=>a-b);
+  const box=card("🗓 每日行程與時間");
+  if(!arr.length){const e=document.createElement("p");e.className="empty";e.textContent="尚未公開每日行程。";box.append(e);}
+  for(const day of days){
+   const h=document.createElement("h4");h.textContent="DAY "+day;h.style.margin="13px 0 3px";box.append(h);
+   for(const event of arr.filter(x=>Number(x.day)===day).sort((a,b)=>text(a.time).localeCompare(text(b.time)))){
+    const loc=placeById.get(event.id);
+    line(box,(event.time||"時間待定")+"　"+(event.title||"行程"),
+     loc?.category||"",loc?.place||"");
+   }
+  }
+ }
+ if(active("places")&&!active("itinerary")){
+  const box=card("📍 景點與地點");
+  const arr=rows(sections.places);
+  for(const x of arr)line(box,x.place||"未設定地點","DAY "+(x.day||"?")+"　"+(x.category||""),x.place||"");
+  if(!arr.length){const e=document.createElement("p");e.className="empty";e.textContent="尚無公開景點。";box.append(e);}
+ }
+ if(active("branches")){
+  const box=card("🌿 自由支線"),arr=rows(sections.branches);
+  for(const x of arr)line(box,x.title||"自由支線",
+   ["DAY "+(x.day||"?"),x.startTime?"出發："+x.startTime:"",x.stops?.length?"地點："+rows(x.stops).join("、"):"",
+   x.meetTime?"會合："+x.meetTime:"",x.meetPlace?"會合地點："+x.meetPlace:""].filter(Boolean).join(" · "));
+  if(!arr.length)box.append(document.createTextNode("尚無公開支線。"));
+ }
+ if(active("flights")){
+  const box=card("✈️ 航班資訊"),f=sections.flights||{};
+  line(box,"主要去程",flying(f.outbound));
+  line(box,"主要回程",flying(f.inbound));
+  for(const x of rows(f.extra))line(box,x.direction==="inbound"?"其他回程":"其他去程",flying(x));
+ }
+ if(active("stays")){
+  const box=card("🏨 住宿資訊"),arr=rows(sections.stays);
+  for(const x of arr)line(box,x.title||"住宿",[dateFmt(x.checkIn),dateFmt(x.checkOut)].filter(Boolean).join(" ～ "),x.address||"");
+  if(!arr.length)box.append(document.createTextNode("尚未登記公開住宿。"));
+ }
+ if(active("wishlist")){
+  const box=card("♡ 想去清單"),arr=rows(sections.wishlist);
+  for(const x of arr)line(box,x.name||"景點",[x.type,x.visited?"已去過":""].filter(Boolean).join(" · "),x.area||"");
+  if(!arr.length)box.append(document.createTextNode("尚無公開收藏地點。"));
+ }
+ if(active("packing")){
+  const box=card("☑ 行李清單"),arr=rows(sections.packing);
+  for(const x of arr)line(box,(x.done?"✅ ":"⬜ ")+(x.text||"物品"),x.category||"");
+  if(!arr.length)box.append(document.createTextNode("尚無公開行李物品。"));
+ }
+ if(active("bookings")){
+  const box=card("▣ 預訂事項（不含訂位憑證）"),arr=rows(sections.bookings);
+  for(const x of arr)line(box,x.title||"預訂項目",[x.status||"",x.due?dateFmt(x.due):""].filter(Boolean).join(" · "));
+  if(!arr.length)box.append(document.createTextNode("尚無公開預訂項目。"));
+ }
+ if(active("expenses")){
+  const box=card("💰 花費記帳"),arr=rows(sections.expenses);
+  for(const x of arr)line(box,x.title||"花費項目",(x.currency||"")+" "+Number(x.amount||0).toLocaleString("zh-TW")+
+   (x.category?" · "+x.category:"")+(x.date?" · "+dateFmt(x.date):""));
+  if(!arr.length)box.append(document.createTextNode("尚無公開花費項目。"));
+ }
+ if(!$("sections").children.length){
+  const box=card("目前沒有公開的詳細內容");
+  const e=document.createElement("p");e.className="empty";e.textContent="分享者目前未選擇公開任何詳細分類。";box.append(e);
+ }
+}
+if(!tokenValid){$("status").textContent="連結格式不正確，請向分享行程的旅伴索取新連結。";}
 else onSnapshot(doc(db,"prod_public_views",token),snap=>{
- if(!snap.exists()){$("content").hidden=true;$("status").textContent="分享已失效、到期，或未開放。";return;}
- const p=snap.data();if(!p.active||!p.expiresAt||p.expiresAt.toMillis()<=Date.now()){
+ if(!snap.exists()){$("content").hidden=true;$("status").textContent="連結未開放、已到期或已停用。";return;}
+ const p=snap.data();
+ if(!p.active||!p.expiresAt||p.expiresAt.toMillis()<=Date.now()){
   $("content").hidden=true;$("status").textContent="這個分享連結已停用或過期。";return;
  }
- $("content").hidden=false;
- $("status").textContent="✅ 行程已載入｜僅供查看，沒有編輯權限。";
- $("title").textContent=p.title;
- $("dates").textContent=[formatDate(p.startDate),formatDate(p.endDate)].filter(Boolean).join(" ～ ")+"　·　"+p.days+" 天";
- $("days").replaceChildren();
- const arr=Array.isArray(p.itinerary)?p.itinerary.slice():[];
- for(let d=1;d<=p.days;d++){
-  const s=document.createElement("section");s.className="card";
-  const h=document.createElement("h2");h.textContent="DAY "+d;s.append(h);
-  const events=arr.filter(x=>Number(x.day)===d).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
-  if(!events.length){const empty=document.createElement("p");empty.className="small";empty.textContent="當天尚未安排公開行程。";s.append(empty);}
-  for(const item of events){
-   const x=document.createElement("div");x.className="entry";
-   const h=document.createElement("h3");h.textContent=(item.time||"時間未定")+"　"+(item.title||"行程");x.append(h);
-   if(item.place){const loc=document.createElement("div");loc.className="info";
-    const a=document.createElement("a");a.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(item.place);a.target="_blank";a.rel="noopener noreferrer";a.textContent="📍 "+item.place;loc.append(a);x.append(loc);}
-   if(item.category){const c=document.createElement("div");c.className="small";c.textContent=item.category;x.append(c);}
-   s.append(x);
-  }
-  $("days").append(s);
- }
-},e=>{$("content").hidden=true;$("status").textContent="無法讀取行程：連結可能到期、被停用，或 Firebase 安全規則尚未發布。";});
+ $("content").hidden=false;$("status").textContent="✅ 分享內容已載入｜免登入、僅供查看";
+ renderPublic(p);
+},()=>{
+ $("content").hidden=true;$("sections").replaceChildren();
+ $("status").textContent="目前無法讀取連結。可能已過期、停用，或新版分享安全規則尚未發布。";
+});
 </script>
 </body></html>
