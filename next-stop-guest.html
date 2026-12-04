@@ -15,6 +15,18 @@ h2{margin:10px 0;font-size:23px}h3{font-size:17px;margin:0 0 9px}
 .small{font-size:12px;color:#647e91}.share-intro{margin:13px 0 22px;padding:12px 15px;border:1px solid #dce8f1;border-radius:13px;background:#eaf3f9;font-size:12px;color:#4d6f83}
 .card{border:1px solid #dce7ef;border-radius:16px;background:#fff;margin:14px 0;padding:18px;box-shadow:0 4px 16px #24486609}
 .card>h3{border-bottom:1px solid #e6eef4;padding-bottom:10px;color:#234c67}
+.guest-tabs{display:flex;gap:6px;align-items:stretch;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scroll-snap-type:x proximity;position:sticky;top:0;z-index:5;background:#f4f7fa;padding:10px 0 12px;border-bottom:1px solid #dce7ef;margin:0 0 17px;white-space:nowrap}
+.guest-tab{flex:0 0 auto;scroll-snap-align:start;padding:10px 14px;border:1px solid #d9e5ed;border-radius:10px;background:#fff;color:#466f87;font-family:inherit;font-size:13px;font-weight:650;cursor:pointer;min-height:42px;transition:background .15s ease,color .15s ease}
+.guest-tab:hover{background:#e6f0f7}
+.guest-tab[aria-selected="true"]{background:#396f91;border-color:#396f91;color:#fff;box-shadow:0 3px 11px #315a7822}
+.guest-tab:focus-visible{outline:3px solid #8cbbd8;outline-offset:2px}
+@media(min-width:900px){.guest-tabs{flex-wrap:wrap;white-space:normal;overflow:visible;position:static}}
+@media(max-width:600px){.guest-tabs{margin:0 -16px 16px;padding:10px 16px 12px}.guest-tab{padding:10px 12px}}
+.overview-intro{color:#5f7e92;margin:8px 0;font-size:13px}
+.overview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;margin-top:13px}
+.overview-tile{background:#f4f8fb;border:1px solid #dce9f1;border-radius:12px;padding:11px 13px}
+.overview-tile strong{display:block;font-size:13px;color:#244f69}.overview-tile span{display:block;color:#618398;font-size:12px;margin-top:4px}
+
 .row{padding:11px 2px;border-bottom:1px solid #eaf0f4;white-space:pre-wrap;overflow-wrap:anywhere}
 .row:last-child{border-bottom:0}
 .title{font-weight:650;font-size:14px}.detail{font-size:12px;color:#607c8d;margin-top:4px}
@@ -33,8 +45,9 @@ footer{margin-top:26px;color:#7893a3;font-size:12px;text-align:center}
 <div id="status" role="status" aria-live="polite">正在檢查分享連結…</div>
 <section id="content" hidden>
  <h2 id="title"></h2><p id="dates" class="small"></p>
- <div class="share-intro">🔒 本頁只能查看，無法修改。僅顯示分享者勾選的項目。持有連結的人都可以查看，也可能轉傳給其他人。</div>
- <div id="sections"></div>
+ <div class="share-intro">🔒 本頁只能查看、無法修改。下方分頁只顯示分享者允許公開的內容。持有連結的人都可以查看，也可能轉傳給其他人。</div>
+ <nav id="guestTabs" class="guest-tabs" aria-label="公開旅行內容分頁"></nav>
+ <div id="sections" role="tabpanel" tabindex="-1"></div>
 </section>
 <footer>下一站去哪 · Travel Together · 安全唯讀分享</footer>
 </main>
@@ -61,9 +74,10 @@ const card=(label)=>{
 };
 const rows=(a)=>Array.isArray(a)?a:[];
 const dateFmt=(x)=>text(x).replaceAll("-","/");
-const labels={itinerary:"每日行程與時間",places:"景點與地點",branches:"自由支線",
- flights:"航班資訊",stays:"住宿資訊",wishlist:"想去清單",
- packing:"行李清單",bookings:"預訂事項",expenses:"花費記帳"};
+const tabItems=[["overview","◈","總覽"],["itinerary","▤","每日行程"],["places","📍","景點與地點"],
+ ["branches","🌿","自由支線"],["flights","✈","航班資訊"],["stays","⌂","住宿資訊"],
+ ["wishlist","♡","想去清單"],["packing","☑","行李清單"],["bookings","▣","預訂事項"],["expenses","＄","花費記帳"]];
+let selectedTab="overview";
 const flying=(f)=>{
  if(!f||typeof f!=="object")return "尚未設定";
  return [f.airline,f.flightNo].filter(Boolean).join(" ")+"　"+[f.from,f.to].filter(Boolean).join(" → ")+
@@ -83,8 +97,47 @@ function renderPublic(p){
  $("title").textContent=basic?.title||"旅伴分享的旅行";
  $("dates").textContent=basic?([dateFmt(basic.startDate),dateFmt(basic.endDate)].filter(Boolean).join(" ～ ")+"　·　"+(basic.days||"")+" 天"):"分享者未公開旅行日期";
  const active=key=>enabled.includes(key)&&Object.prototype.hasOwnProperty.call(sections,key);
+ const available=tabItems.filter(([key])=>key==="overview"||active(key));
+ if(!available.some(([key])=>key===selectedTab))selectedTab="overview";
+ const tabs=$("guestTabs");tabs.replaceChildren();
+ for(const [key,icon,label] of available){
+  const button=document.createElement("button");
+  button.type="button";button.className="guest-tab";button.textContent=icon+" "+label;
+  button.dataset.tab=key;button.setAttribute("aria-selected",String(key===selectedTab));
+  button.addEventListener("click",()=>{selectedTab=key;renderPublic(p);});
+  tabs.append(button);
+ }
  const placeById=new Map(active("places")?rows(sections.places).map(x=>[x.id,x]):[]);
- if(active("itinerary")){
+ if(selectedTab==="overview"){
+  const box=card("◈ 旅程總覽");
+  const description=document.createElement("p");description.className="overview-intro";
+  description.textContent="點選上方分頁，即可查看分享者開放的旅程內容。這裡只顯示已公開項目的摘要。";box.append(description);
+  const grid=document.createElement("div");grid.className="overview-grid";box.append(grid);
+  for(const [key,icon,label] of available){
+   if(key==="overview")continue;
+   const t=document.createElement("div");t.className="overview-tile";
+   const h=document.createElement("strong");h.textContent=icon+" "+label;t.append(h);
+   const d=document.createElement("span");
+   if(key==="flights")d.textContent="已開放查看";
+   else d.textContent=rows(sections[key]).length+" 項公開資料";
+   t.append(d);grid.append(t);
+  }
+  if(!grid.children.length){
+   const d=document.createElement("p");d.className="empty";
+   d.textContent="這個連結目前只公開旅行概況，沒有其他詳細內容。";box.append(d);
+  }
+  if(active("itinerary")){
+   const upcoming=rows(sections.itinerary).slice().sort((a,b)=>(Number(a.day)||1)-(Number(b.day)||1)||text(a.time).localeCompare(text(b.time))).slice(0,4);
+   if(upcoming.length){
+    const preview=card("🗓 行程預覽");
+    for(const x of upcoming){
+     const loc=placeById.get(x.id);
+     line(preview,"DAY "+(x.day||1)+"　"+(x.time||"時間待定")+"　"+(x.title||"行程"),loc?.category||"",loc?.place||"");
+    }
+   }
+  }
+ }
+ if(selectedTab==="itinerary"&&active("itinerary")){
   const arr=rows(sections.itinerary);const days=[...new Set(arr.map(x=>Number(x.day)||1))].sort((a,b)=>a-b);
   const box=card("🗓 每日行程與時間");
   if(!arr.length){const e=document.createElement("p");e.className="empty";e.textContent="尚未公開每日行程。";box.append(e);}
@@ -97,46 +150,46 @@ function renderPublic(p){
    }
   }
  }
- if(active("places")&&!active("itinerary")){
+ if(selectedTab==="places"&&active("places")){
   const box=card("📍 景點與地點");
   const arr=rows(sections.places);
   for(const x of arr)line(box,x.place||"未設定地點","DAY "+(x.day||"?")+"　"+(x.category||""),x.place||"");
   if(!arr.length){const e=document.createElement("p");e.className="empty";e.textContent="尚無公開景點。";box.append(e);}
  }
- if(active("branches")){
+ if(selectedTab==="branches"&&active("branches")){
   const box=card("🌿 自由支線"),arr=rows(sections.branches);
   for(const x of arr)line(box,x.title||"自由支線",
    ["DAY "+(x.day||"?"),x.startTime?"出發："+x.startTime:"",x.stops?.length?"地點："+rows(x.stops).join("、"):"",
    x.meetTime?"會合："+x.meetTime:"",x.meetPlace?"會合地點："+x.meetPlace:""].filter(Boolean).join(" · "));
   if(!arr.length)box.append(document.createTextNode("尚無公開支線。"));
  }
- if(active("flights")){
+ if(selectedTab==="flights"&&active("flights")){
   const box=card("✈️ 航班資訊"),f=sections.flights||{};
   line(box,"主要去程",flying(f.outbound));
   line(box,"主要回程",flying(f.inbound));
   for(const x of rows(f.extra))line(box,x.direction==="inbound"?"其他回程":"其他去程",flying(x));
  }
- if(active("stays")){
+ if(selectedTab==="stays"&&active("stays")){
   const box=card("🏨 住宿資訊"),arr=rows(sections.stays);
   for(const x of arr)line(box,x.title||"住宿",[dateFmt(x.checkIn),dateFmt(x.checkOut)].filter(Boolean).join(" ～ "),x.address||"");
   if(!arr.length)box.append(document.createTextNode("尚未登記公開住宿。"));
  }
- if(active("wishlist")){
+ if(selectedTab==="wishlist"&&active("wishlist")){
   const box=card("♡ 想去清單"),arr=rows(sections.wishlist);
   for(const x of arr)line(box,x.name||"景點",[x.type,x.visited?"已去過":""].filter(Boolean).join(" · "),x.area||"");
   if(!arr.length)box.append(document.createTextNode("尚無公開收藏地點。"));
  }
- if(active("packing")){
+ if(selectedTab==="packing"&&active("packing")){
   const box=card("☑ 行李清單"),arr=rows(sections.packing);
   for(const x of arr)line(box,(x.done?"✅ ":"⬜ ")+(x.text||"物品"),x.category||"");
   if(!arr.length)box.append(document.createTextNode("尚無公開行李物品。"));
  }
- if(active("bookings")){
+ if(selectedTab==="bookings"&&active("bookings")){
   const box=card("▣ 預訂事項（不含訂位憑證）"),arr=rows(sections.bookings);
   for(const x of arr)line(box,x.title||"預訂項目",[x.status||"",x.due?dateFmt(x.due):""].filter(Boolean).join(" · "));
   if(!arr.length)box.append(document.createTextNode("尚無公開預訂項目。"));
  }
- if(active("expenses")){
+ if(selectedTab==="expenses"&&active("expenses")){
   const box=card("💰 花費記帳"),arr=rows(sections.expenses);
   for(const x of arr)line(box,x.title||"花費項目",(x.currency||"")+" "+Number(x.amount||0).toLocaleString("zh-TW")+
    (x.category?" · "+x.category:"")+(x.date?" · "+dateFmt(x.date):""));
@@ -144,7 +197,7 @@ function renderPublic(p){
  }
  if(!$("sections").children.length){
   const box=card("目前沒有公開的詳細內容");
-  const e=document.createElement("p");e.className="empty";e.textContent="分享者目前未選擇公開任何詳細分類。";box.append(e);
+  const e=document.createElement("p");e.className="empty";e.textContent="分享者目前未公開這個分類的資料。";box.append(e);
  }
 }
 if(!tokenValid){$("status").textContent="連結格式不正確，請向分享行程的旅伴索取新連結。";}
