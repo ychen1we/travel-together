@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>下一站去哪｜訪客行程</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#233b50;font-family:system-ui,-apple-system,"PingFang TC",sans-serif;line-height:1.6}
+main{max-width:850px;margin:auto;padding:0 16px 70px}
+header{background:linear-gradient(110deg,#dceaf4,#f7f2ec);padding:29px 25px;margin:0 -16px 20px;border-radius:0 0 24px 24px}
+h1{font-size:clamp(26px,6vw,36px);margin:6px 0}h2{font-size:21px}h3{font-size:16px;margin:0 0 7px}
+.small,small{font-size:12px;color:#657f90}.note{font-size:13px;background:#eaf2f8;padding:14px;border-radius:13px;margin-top:18px}
+.card{background:#fff;border:1px solid #dbe5ec;border-radius:16px;margin:14px 0;padding:18px}
+.entry{padding:14px 10px;border-bottom:1px solid #e8eff4}.entry:last-child{border-bottom:0}
+.info{color:#637e8e;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
+a{color:#326e91;text-decoration:none}a:hover{text-decoration:underline}
+.state{background:#fff;border:1px solid #dbe5ec;border-radius:12px;padding:14px;margin:14px 0;font-size:14px}
+</style></head><body><main>
+<header><small>NEXT STOP · TRAVEL TOGETHER</small><h1>✈️ 下一站去哪</h1>
+<p>旅伴分享給你的旅行行程｜免登入查看</p></header>
+<div class="state" id="status" aria-live="polite">正在檢查分享連結…</div>
+<div id="content" hidden>
+<h2 id="title"></h2><p id="dates" class="small"></p>
+<div class="note">🔒 這是唯讀訪客分享，只包含行程日期、時間、名稱及地點。不含花費、航班、預訂編號、私人備註或旅伴名單。連結可能被轉傳，請勿在分享的行程名稱中填入個資。</div>
+<div id="days"></div>
+</div>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {getFirestore,doc,onSnapshot} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+const config={"apiKey":"AIzaSyCl_0TidZ9o1yVvr4usTnsI98dHbtbr01Q","authDomain":"travel-together-dd05e.firebaseapp.com","projectId":"travel-together-dd05e","storageBucket":"travel-together-dd05e.firebasestorage.app","messagingSenderId":"627023543121","appId":"1:627023543121:web:2b6802b6c520803d1cb170"};
+const db=getFirestore(initializeApp(config));
+const $=id=>document.getElementById(id);
+const token=new URLSearchParams(location.hash.slice(1)).get("share");
+const valid=typeof token==="string"&&/^[0-9a-f-]{36}$/.test(token);
+const formatDate=x=>typeof x==="string"?x.replaceAll("-","/"):"";
+if(!valid) $("status").textContent="連結格式不正確，請向分享行程的旅伴索取新連結。";
+else onSnapshot(doc(db,"prod_public_views",token),snap=>{
+ if(!snap.exists()){$("content").hidden=true;$("status").textContent="分享已失效、到期，或未開放。";return;}
+ const p=snap.data();if(!p.active||!p.expiresAt||p.expiresAt.toMillis()<=Date.now()){
+  $("content").hidden=true;$("status").textContent="這個分享連結已停用或過期。";return;
+ }
+ $("content").hidden=false;
+ $("status").textContent="✅ 行程已載入｜僅供查看，沒有編輯權限。";
+ $("title").textContent=p.title;
+ $("dates").textContent=[formatDate(p.startDate),formatDate(p.endDate)].filter(Boolean).join(" ～ ")+"　·　"+p.days+" 天";
+ $("days").replaceChildren();
+ const arr=Array.isArray(p.itinerary)?p.itinerary.slice():[];
+ for(let d=1;d<=p.days;d++){
+  const s=document.createElement("section");s.className="card";
+  const h=document.createElement("h2");h.textContent="DAY "+d;s.append(h);
+  const events=arr.filter(x=>Number(x.day)===d).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
+  if(!events.length){const empty=document.createElement("p");empty.className="small";empty.textContent="當天尚未安排公開行程。";s.append(empty);}
+  for(const item of events){
+   const x=document.createElement("div");x.className="entry";
+   const h=document.createElement("h3");h.textContent=(item.time||"時間未定")+"　"+(item.title||"行程");x.append(h);
+   if(item.place){const loc=document.createElement("div");loc.className="info";
+    const a=document.createElement("a");a.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(item.place);a.target="_blank";a.rel="noopener noreferrer";a.textContent="📍 "+item.place;loc.append(a);x.append(loc);}
+   if(item.category){const c=document.createElement("div");c.className="small";c.textContent=item.category;x.append(c);}
+   s.append(x);
+  }
+  $("days").append(s);
+ }
+},e=>{$("content").hidden=true;$("status").textContent="無法讀取行程：連結可能到期、被停用，或 Firebase 安全規則尚未發布。";});
+</script>
+</body></html>
