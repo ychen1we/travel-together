@@ -519,9 +519,21 @@ service cloud.firestore {
       allow delete: if isAdmin() || (signedIn() && request.auth.uid == userId);
     }
     // Public share is a curated snapshot ONLY; never expose original trip, bookings or costs.
+    // Public share V1 is read-only compatible; new shares use V2 per-category allowlisted snapshots.
+    // A public reader cannot access /prod_trips or unselected sections.
     match /prod_public_views/{shareId} {
-      function validPublicView() {
-        let d = request.resource.data;
+      function publicMetadata() {
+        let d=request.resource.data;
+        return d.tripId is string
+          && d.active is bool
+          && d.expiresAt is timestamp
+          && d.createdAt is timestamp
+          && d.createdBy is string
+          && d.updatedAt == request.time
+          && d.updatedBy == request.auth.uid;
+      }
+      function validPublicV1() {
+        let d=request.resource.data;
         return d.keys().hasOnly([
           'tripId','active','expiresAt','title','startDate','endDate','days',
           'itinerary','createdAt','createdBy','updatedAt','updatedBy'
@@ -530,43 +542,114 @@ service cloud.firestore {
           'tripId','active','expiresAt','title','startDate','endDate','days',
           'itinerary','createdAt','createdBy','updatedAt','updatedBy'
         ])
-        && d.tripId is string
+        && publicMetadata()
         && d.title is string && d.title.size() > 0 && d.title.size() <= 100
         && d.startDate is string
         && d.endDate is string
         && d.days is int && d.days >= 1 && d.days <= 30
-        && d.itinerary is list
-        && d.itinerary.size() <= 300
-        && d.active is bool
-        && d.expiresAt is timestamp
-        && d.createdAt is timestamp
-        && d.createdBy is string
-        && d.updatedAt == request.time
-        && d.updatedBy == request.auth.uid;
+        && d.itinerary is list && d.itinerary.size() <= 300;
       }
-      allow get: if resource.data.active == true && resource.data.expiresAt > request.time
+      function publicSectionNames() {
+        return [
+          'basic','itinerary','places','branches','flights','stays',
+          'wishlist','packing','bookings','expenses'
+        ];
+      }
+      function validPublicV2() {
+        let d=request.resource.data;
+        return d.keys().hasOnly([
+          'tripId','active','expiresAt','schemaVersion','enabled','sections',
+          'createdAt','createdBy','updatedAt','updatedBy'
+        ])
+        && d.keys().hasAll([
+          'tripId','active','expiresAt','schemaVersion','enabled','sections',
+          'createdAt','createdBy','updatedAt','updatedBy'
+        ])
+        && publicMetadata()
+        && d.schemaVersion == 2
+        && d.enabled is list
+        && d.enabled.size() <= 10
+        && d.enabled.hasOnly(publicSectionNames())
+        && d.sections is map
+        && d.sections.keys().hasOnly(d.enabled)
+        && d.sections.keys().hasAll(d.enabled)
+        && (!('basic' in d.enabled) || (
+          d.sections.basic is map
+          && d.sections.basic.keys().hasOnly(['title','startDate','endDate','days'])
+          && d.sections.basic.keys().hasAll(['title','startDate','endDate','days'])
+          && d.sections.basic.title is string
+          && d.sections.basic.title.size() <= 100
+          && d.sections.basic.startDate is string
+          && d.sections.basic.endDate is string
+          && d.sections.basic.days is int
+          && d.sections.basic.days >= 1 && d.sections.basic.days <= 30
+        ))
+        && (!('itinerary' in d.enabled) || (
+          d.sections.itinerary is list && d.sections.itinerary.size() <= 300
+        ))
+        && (!('places' in d.enabled) || (
+          d.sections.places is list && d.sections.places.size() <= 300
+        ))
+        && (!('branches' in d.enabled) || (
+          d.sections.branches is list && d.sections.branches.size() <= 150
+        ))
+        && (!('flights' in d.enabled) || (
+          d.sections.flights is map
+          && d.sections.flights.keys().hasOnly(['outbound','inbound','extra'])
+          && d.sections.flights.extra is list
+          && d.sections.flights.extra.size() <= 60
+        ))
+        && (!('stays' in d.enabled) || (
+          d.sections.stays is list && d.sections.stays.size() <= 100
+        ))
+        && (!('wishlist' in d.enabled) || (
+          d.sections.wishlist is list && d.sections.wishlist.size() <= 200
+        ))
+        && (!('packing' in d.enabled) || (
+          d.sections.packing is list && d.sections.packing.size() <= 200
+        ))
+        && (!('bookings' in d.enabled) || (
+          d.sections.bookings is list && d.sections.bookings.size() <= 200
+        ))
+        && (!('expenses' in d.enabled) || (
+          d.sections.expenses is list && d.sections.expenses.size() <= 300
+        ));
+      }
+      allow get: if (resource.data.active == true && resource.data.expiresAt > request.time)
         || isAdmin();
       allow list: if isAdmin() && request.query.limit <= 50;
       allow create: if isAdmin()
         && shareId.size() == 36
         && shareId.matches('[0-9a-f-]+')
-        && validPublicView()
+        && (validPublicV1() || validPublicV2())
         && request.resource.data.active == true
         && request.resource.data.expiresAt > request.time
         && request.resource.data.expiresAt <= request.time + duration.value(7,'d')
         && request.resource.data.createdAt == request.time
         && request.resource.data.createdBy == request.auth.uid;
-      allow update: if validPublicView()
+      allow update: if (validPublicV1() || validPublicV2())
         && request.resource.data.tripId == resource.data.tripId
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.createdBy == resource.data.createdBy
         && (
           (isAdmin() && request.resource.data.expiresAt <= resource.data.expiresAt)
-          ||
-          (prodCanEdit(resource.data.tripId)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'title','startDate','endDate','days','itinerary','updatedAt','updatedBy'
-            ]))
+          || (
+            prodCanEdit(resource.data.tripId)
+            && (
+              (
+                ('schemaVersion' in resource.data) && resource.data.schemaVersion == 2
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'sections','updatedAt','updatedBy'
+                ])
+              )
+              || (
+                !('schemaVersion' in resource.data)
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'title','startDate','endDate','days','itinerary','updatedAt','updatedBy'
+                ])
+              )
+            )
+          )
         );
       allow delete: if false;
     }
