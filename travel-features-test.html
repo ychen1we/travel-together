@@ -40,16 +40,6 @@ textarea{min-height:83px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12p
 <label for="tripDays">旅行天數</label><select id="tripDays"><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>1</option></select><button type="submit" id="createBtn">新增旅行</button></form>
 <div id="createStatus" class="state">請先建立兩趟測試旅行。</div></section></section>
 <section class="panel" id="tripPanel" hidden><div class="row"><button class="btn-alt" id="back">回旅行清單</button><h2 id="tripHeading" style="margin:0;flex:3"></h2></div><p id="tripAccess" class="small"></p>
-<div id="adminControls" hidden><h3>邀請旅伴加入這趟旅行</h3>
-<label for="inviteRole">旅伴權限</label><select id="inviteRole"><option value="viewer">僅查看</option><option value="editor">共同編輯</option></select>
-<button id="inviteBtn">建立 7 天邀請連結</button><div id="inviteStatus" class="state">尚未產生邀請。</div>
-<div id="invites"></div><button id="copyRecovery" class="btn-alt" type="button">複製已加入旅伴的清單恢復連結</button><p class="small">這個連結只能幫「已經是本趟旅伴」的人找回清單，不會讓新帳號自動加入。</p><h3>這趟旅行的旅伴</h3><div id="members"></div></div>
-<h3>每日行程</h3><nav class="days" id="days"></nav><div id="entries"></div>
-<div id="editPanel" hidden><h3 id="editHeading">新增行程</h3><form id="entryForm"><div class="two"><div><label for="day">第幾天</label><select id="day"></select></div><div><label for="time">時間</label><input id="time" type="time" value="09:00" required></div></div>
-<label for="title">行程名稱</label><input id="title" maxlength="80" required placeholder="例如：測試午餐">
-<label for="note">備註</label><textarea id="note" maxlength="300"></textarea>
-<div class="row"><button type="submit" id="save">儲存並同步</button><button class="btn-alt" type="button" id="cancel" hidden>取消編輯</button></div></form></div>
-<div id="tripStatus" class="state">尚未開啟旅行。</div>
 <section class="feature" id="featuresPanel" hidden>
   <div class="feature-head"><h2>V3.3 功能整合測試</h2><p class="small">新資料會即時同步到同一趟旅行的所有授權旅伴；與舊 V3.3 本機資料分開。</p></div>
   <nav id="featureTabs" class="days" aria-label="切換功能"></nav>
@@ -65,6 +55,16 @@ textarea{min-height:83px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12p
   </div>
   <div id="featureStatus" class="state" role="status" aria-live="polite">請先發布新的 Firebase 規則，才能開始測試。</div>
 </section>
+<div id="adminControls" hidden><h3>邀請旅伴加入這趟旅行</h3>
+<label for="inviteRole">旅伴權限</label><select id="inviteRole"><option value="viewer">僅查看</option><option value="editor">共同編輯</option></select>
+<button id="inviteBtn">建立 7 天邀請連結</button><div id="inviteStatus" class="state">尚未產生邀請。</div>
+<div id="invites"></div><button id="copyRecovery" class="btn-alt" type="button">複製已加入旅伴的清單恢復連結</button><p class="small">這個連結只能幫「已經是本趟旅伴」的人找回清單，不會讓新帳號自動加入。</p><h3>這趟旅行的旅伴</h3><div id="members"></div></div>
+<h3>每日行程</h3><nav class="days" id="days"></nav><div id="entries"></div>
+<div id="editPanel" hidden><h3 id="editHeading">新增行程</h3><form id="entryForm"><div class="two"><div><label for="day">第幾天</label><select id="day"></select></div><div><label for="time">時間</label><input id="time" type="time" value="09:00" required></div></div>
+<label for="title">行程名稱</label><input id="title" maxlength="80" required placeholder="例如：測試午餐">
+<label for="note">備註</label><textarea id="note" maxlength="300"></textarea>
+<div class="row"><button type="submit" id="save">儲存並同步</button><button class="btn-alt" type="button" id="cancel" hidden>取消編輯</button></div></form></div>
+<div id="tripStatus" class="state">尚未開啟旅行。</div>
 </section>
 <p class="warning">測試限制：新整合欄位僅供測試，完整 V3.3 資料搬移及畫面整併尚未完成；已有旅伴可從原裝置自動補登記，或使用恢復連結。邀請到期不會移除已加入旅伴；管理者可單獨移除。正式版仍需完成資料遷移、衝突保護、歷史與備份。</p>
 </main>
