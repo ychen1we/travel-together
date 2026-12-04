@@ -453,9 +453,9 @@ service cloud.firestore {
       allow get: if prodCanRead(tripId);
       allow list: if isAdmin() && request.query.limit <= 50;
       allow create: if isAdmin()
-        && tripId.matches('^[A-Za-z0-9_-]{1,100}
-  }
-})
+        && tripId.size() > 0
+        && tripId.size() <= 100
+        && tripId.matches('[A-Za-z0-9_-]+')
         && validProdTrip(tripId)
         && request.resource.data.revision == 1
         && request.resource.data.createdAt == request.time
@@ -488,9 +488,8 @@ service cloud.firestore {
           (resource.data.active == true && resource.data.expiresAt > request.time));
         allow list: if isAdmin() && request.query.limit <= 100;
         allow create: if isAdmin()
-          && inviteId.matches('^[0-9a-f-]{36}
-  }
-})
+          && inviteId.size() == 36
+          && inviteId.matches('[0-9a-f-]+')
           && request.resource.data.keys().hasOnly(['role','active','createdAt','createdBy','expiresAt'])
           && request.resource.data.keys().hasAll(['role','active','createdAt','createdBy','expiresAt'])
           && request.resource.data.role in ['viewer','editor']
@@ -548,9 +547,8 @@ service cloud.firestore {
         || isAdmin();
       allow list: if isAdmin() && request.query.limit <= 50;
       allow create: if isAdmin()
-        && shareId.matches('^[0-9a-f-]{36}
-  }
-})
+        && shareId.size() == 36
+        && shareId.matches('[0-9a-f-]+')
         && validPublicView()
         && request.resource.data.active == true
         && request.resource.data.expiresAt > request.time
