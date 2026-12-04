@@ -81,6 +81,12 @@
 .rc-invite-actions{display:flex;gap:8px;flex-wrap:wrap}.rc-invite-actions select{max-width:180px}
 .rc-share-item{border:1px solid #deebf2;border-radius:11px;padding:13px;margin:10px 0;display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
 .rc-share-item button{flex:none}
+.rc-guest-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:8px;margin:12px 0}
+.rc-guest-fields label{display:flex;align-items:center;gap:9px;padding:11px 12px;border:1px solid #dfebf3;border-radius:12px;background:#f7fafc;font-size:13px;cursor:pointer}
+.rc-guest-fields input{width:19px;height:19px;accent-color:#397599;flex:none}
+.rc-guest-preview{border:1px solid #dfebf3;border-radius:12px;padding:12px;margin:12px 0}
+.rc-guest-preview summary{cursor:pointer;font-weight:650}
+.rc-guest-preview pre{margin:10px 0 0;max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;padding:10px;border-radius:10px;background:#f2f6f9;color:#38546b}
 body.rc-read-only [data-new-trip],body.rc-read-only [data-edit-trip],body.rc-read-only [data-duplicate],body.rc-read-only [data-delete-project],body.rc-read-only [data-change-status],body.rc-read-only [data-add-activity],body.rc-read-only [data-edit-activity],body.rc-read-only [data-delete-activity],body.rc-read-only [data-add-branch],body.rc-read-only [data-edit-branch],body.rc-read-only [data-delete-branch],body.rc-read-only [data-branch-from],body.rc-read-only [data-add-extra-flight],body.rc-read-only [data-edit-extra-flight],body.rc-read-only [data-delete-extra-flight],body.rc-read-only [data-edit-flight],body.rc-read-only [data-add-place],body.rc-read-only [data-edit-place],body.rc-read-only [data-delete-place],body.rc-read-only [data-visited],body.rc-read-only [data-place-to-day],body.rc-read-only [data-fill-pack-basics],body.rc-read-only [data-add-pack],body.rc-read-only [data-delete-pack],body.rc-read-only [data-add-booking],body.rc-read-only [data-edit-booking],body.rc-read-only [data-delete-booking],body.rc-read-only [data-add-expense],body.rc-read-only [data-edit-expense],body.rc-read-only [data-delete-expense],body.rc-read-only [data-edit-route],body.rc-read-only [data-share-help],body.rc-read-only [data-member-role],body.rc-read-only [data-delete-member],body.rc-read-only [data-add-member],body.rc-read-only [data-restore-trash],body.rc-read-only [data-add-stay],body.rc-read-only [data-edit-stay],body.rc-read-only [data-delete-stay]{display:none!important}
 body.rc-read-only input[data-toggle-pack],body.rc-read-only select[data-booking-status]{pointer-events:none;opacity:.7}
 @media(max-width:650px){.rc-auth-bar{position:static}.rc-auth-actions{width:100%}.rc-auth-actions button{flex:1}.rc-auth-actions #rcStatus{flex-basis:100%;max-width:none}.rc-panel{margin:10px;padding:16px}}
@@ -106,13 +112,21 @@ body.rc-read-only input[data-toggle-pack],body.rc-read-only select[data-booking-
 </section>
 <section id="rcSharePanel" class="rc-panel" hidden>
  <h2>本趟旅行的分享與權限</h2>
- <p>共同編輯／查看者須登入 Google；免登入訪客只會看到行程時間、名稱、地點，不含預訂、花費、旅伴或私人備註。</p>
+ <p><strong>查看行程不用登入；只有共同編輯才需要 Google 登入。</strong> 免登入分享每個連結可獨立設定公開項目，未勾選的類別不會寫入公開分享文件。</p>
  <div class="rc-invite-actions">
-  <select id="rcInviteRole" aria-label="旅伴權限"><option value="viewer">僅查看</option><option value="editor">共同編輯</option></select>
-  <button type="button" id="rcInviteCreate">建立登入邀請連結</button>
-  <button type="button" id="rcGuestCreate">建立免登入唯讀連結（6 天）</button>
+  <button type="button" id="rcInviteCreate">建立共同編輯邀請（需 Google 登入）</button>
   <button type="button" id="rcShareClose">關閉</button>
  </div>
+ <h3 style="margin-top:18px">免登入連結可看到的內容</h3>
+ <p class="small">預設勾選全部 10 類，可自行取消。預訂不會包含訂位憑證欄位；所有類別都不會包含私人備註、旅伴姓名、聯絡資料或修改紀錄。</p>
+ <div id="rcGuestFields" class="rc-guest-fields"></div>
+ <div class="rc-invite-actions" style="margin:12px 0">
+  <button type="button" id="rcGuestCreate">建立免登入唯讀連結（6 天）</button>
+  <button type="button" id="rcGuestSave" hidden>儲存此連結的公開內容設定</button>
+  <button type="button" id="rcGuestCancel" hidden>取消編輯</button>
+ </div>
+ <p class="small">公開後，持有連結的人都能看到已勾選的資料；請檢查行程名稱、預訂事項名稱與花費項目本身是否含有個資或訂位代碼。</p>
+ <details class="rc-guest-preview"><summary>預覽即將公開的實際資料</summary><pre id="rcGuestPreview"></pre></details>
  <div id="rcShareStatus" class="state" role="status"></div>
  <h3>已建立的邀請／公開連結</h3><div id="rcLinks"></div>
  <h3>已加入的旅伴</h3><div id="rcMembers"></div>
@@ -842,18 +856,121 @@ async function rcImportSelected(){
  }
  save();render();rcDom("rcImportState").textContent="已建立 "+projects.length+" 趟候選旅行，正在雲端同步。請留意上方狀態。";
 }
-function rcSanitizedView(p){
+
+const rcPublicOptions=[
+ ["basic","旅行名稱與日期"],["itinerary","每日行程與時間"],["places","景點與地點"],
+ ["branches","自由支線"],["flights","航班資訊"],["stays","住宿資訊"],
+ ["wishlist","想去清單"],["packing","行李清單"],["bookings","預訂事項（不含憑證）"],
+ ["expenses","花費記帳"]
+];
+const rcPublicKeys=rcPublicOptions.map(([id])=>id);
+let rcEditingPublicId=null;
+const rcText=(value,max=120)=>String(value??"").trim().slice(0,max);
+const rcEntries=(value,max)=>Array.isArray(value)?value.slice(0,max):[];
+const rcNumber=(v)=>Number.isFinite(Number(v))?Math.max(0,Math.min(999999999,Number(v))):0;
+function rcPublicFlight(f){
+ const x=f&&typeof f==="object"?f:{};
  return {
-  title:String(p.title||"旅行").slice(0,100),
-  startDate:String(p.startDate||"").slice(0,20),
-  endDate:String(p.endDate||"").slice(0,20),
-  days:Math.max(1,Math.min(30,Number(p.days)||1)),
-  itinerary:(p.itinerary||[]).slice(0,300).map(x=>({
-   day:Math.max(1,Math.min(30,Number(x.day)||1)),time:String(x.time||"").slice(0,15),
-   title:String(x.title||"").slice(0,120),place:String(x.place||"").slice(0,150),
-   category:String(x.category||"").slice(0,50)
+  airline:rcText(x.airline,80),flightNo:rcText(x.flightNo,25),
+  from:rcText(x.from,120),to:rcText(x.to,120),
+  departAt:rcText(x.departAt,40),arriveAt:rcText(x.arriveAt,40),
+  fromTerminal:rcText(x.fromTerminal,45),toTerminal:rcText(x.toTerminal,45)
+ };
+}
+function rcSafeBookingTitle(input){
+ // Remove common reservation-number labels and accompanying codes; private note/code fields are never copied.
+ return rcText(input,140)
+  .replace(/(?:訂位(?:編號|代碼|號碼)|確認(?:編號|碼)|預約(?:編號|代碼)|booking\s*(?:code|ref(?:erence)?)|PNR)\s*[:：#]?\s*[A-Z0-9-]{5,20}/gi,"[訂位資訊已隱藏]")
+  .slice(0,120);
+}
+function rcPublicSnapshot(p,requested){
+ const enabled=rcPublicKeys.filter(k=>Array.isArray(requested)&&requested.includes(k));
+ const sections={};
+ const events=rcEntries(p.itinerary,300);
+ if(enabled.includes("basic"))sections.basic={
+  title:rcText(p.title||"旅行",100),startDate:rcText(p.startDate,20),
+  endDate:rcText(p.endDate,20),days:Math.min(30,Math.max(1,Number(p.days)||1))
+ };
+ if(enabled.includes("itinerary"))sections.itinerary=events.map(x=>({
+  id:rcText(x.id,100),day:Math.min(30,Math.max(1,Number(x.day)||1)),
+  time:rcText(x.time,18),title:rcText(x.title,120)
+ }));
+ if(enabled.includes("places"))sections.places=events.map(x=>({
+  id:rcText(x.id,100),day:Math.min(30,Math.max(1,Number(x.day)||1)),
+  place:rcText(x.place,150),category:rcText(x.category,50)
+ }));
+ if(enabled.includes("branches"))sections.branches=rcEntries(p.sideTrips,150).map(x=>({
+  day:Math.min(30,Math.max(1,Number(x.day)||1)),title:rcText(x.title,120),
+  startTime:rcText(x.startTime,20),meetTime:rcText(x.meetTime,20),
+  meetPlace:rcText(x.meetPlace,150),
+  stops:rcEntries(x.stops,30).map(s=>rcText(s,150))
+ }));
+ if(enabled.includes("flights"))sections.flights={
+  outbound:rcPublicFlight(p.flights?.outbound),
+  inbound:rcPublicFlight(p.flights?.inbound),
+  extra:rcEntries(p.flights?.extra,60).map(x=>({
+   direction:rcText(x.direction,15),...rcPublicFlight(x)
   }))
  };
+ if(enabled.includes("stays"))sections.stays=rcEntries(p.stays,100).map(x=>({
+  title:rcText(x.title,120),checkIn:rcText(x.checkIn,20),
+  checkOut:rcText(x.checkOut,20),address:rcText(x.address,180)
+ }));
+ if(enabled.includes("wishlist"))sections.wishlist=rcEntries(p.places,200).map(x=>({
+  name:rcText(x.name,120),area:rcText(x.area,120),
+  type:rcText(x.type,50),visited:!!x.visited
+ }));
+ if(enabled.includes("packing"))sections.packing=rcEntries(p.packing,200).map(x=>({
+  text:rcText(x.text,120),category:rcText(x.category,60),done:!!x.done
+ }));
+ if(enabled.includes("bookings"))sections.bookings=rcEntries(p.bookings,200).map(x=>({
+  title:rcSafeBookingTitle(x.title),status:rcText(x.status,25),due:rcText(x.due,25)
+ }));
+ if(enabled.includes("expenses"))sections.expenses=rcEntries(p.expenses,300).map(x=>({
+  title:rcText(x.title,120),amount:rcNumber(x.amount),currency:rcText(x.currency,10),
+  category:rcText(x.category,50),date:rcText(x.date,25)
+ }));
+ return {schemaVersion:2,enabled,sections};
+}
+function rcLegacyPublicView(p){
+ return {title:rcText(p.title||"旅行",100),startDate:rcText(p.startDate,20),
+ endDate:rcText(p.endDate,20),days:Math.min(30,Math.max(1,Number(p.days)||1)),
+ itinerary:rcEntries(p.itinerary,300).map(x=>({
+ day:Number(x.day)||1,time:rcText(x.time,18),title:rcText(x.title,120),
+ place:rcText(x.place,150),category:rcText(x.category,50)
+ }))};
+}
+function rcCheckedGuestKeys(){
+ return [...rcDom("rcGuestFields").querySelectorAll("input[data-guest-type]:checked")].map(el=>el.value);
+}
+function rcSetGuestKeys(keys){
+ const selected=new Set(keys);
+ for(const el of rcDom("rcGuestFields").querySelectorAll("input[data-guest-type]"))el.checked=selected.has(el.value);
+ rcGuestPreviewUpdate();
+}
+function rcGuestPreviewUpdate(){
+ const p=getProject();if(!p)return;
+ const view=rcPublicSnapshot(p,rcCheckedGuestKeys());
+ const json=JSON.stringify(view.sections,null,2);
+ const bytes=new TextEncoder().encode(JSON.stringify(view)).length;
+ rcDom("rcGuestPreview").textContent=json;
+ rcDom("rcGuestCreate").disabled=bytes>600000;
+ rcDom("rcGuestSave").disabled=bytes>600000;
+ if(bytes>600000)rcDom("rcShareStatus").textContent="分享內容超過 600 KB，請減少公開項目後再儲存。";
+}
+function rcGuestSettingsReset(){
+ rcEditingPublicId=null;rcDom("rcGuestCreate").hidden=false;rcDom("rcGuestSave").hidden=true;
+ rcDom("rcGuestCancel").hidden=true;
+ rcSetGuestKeys(rcPublicKeys);
+}
+function rcPublicSettingsInit(){
+ const target=rcDom("rcGuestFields");target.replaceChildren();
+ for(const [key,title] of rcPublicOptions){
+  const label=document.createElement("label");
+  const ck=document.createElement("input");ck.type="checkbox";ck.value=key;ck.checked=true;
+  ck.dataset.guestType="1";ck.addEventListener("change",rcGuestPreviewUpdate);
+  label.append(ck,document.createTextNode(title));target.append(label);
+ }
 }
 async function rcRefreshPublic(p){
  if(!rcUser||!Array.isArray(p.rcPublicIds)||!p.rcPublicIds.length)return;
@@ -861,8 +978,14 @@ async function rcRefreshPublic(p){
   try{
    const ref=doc(rcDb,"prod_public_views",id),d=await getDoc(ref);
    if(!d.exists()||!d.data().active||d.data().expiresAt.toMillis()<=Date.now())continue;
-   await updateDoc(ref,{...rcSanitizedView(p),updatedAt:serverTimestamp(),updatedBy:rcUser.uid});
-  }catch(e){/* An expired or revoked link is intentionally not refreshed. */}
+   const current=d.data();
+   if(current.schemaVersion===2){
+    const view=rcPublicSnapshot(p,current.enabled);
+    await updateDoc(ref,{sections:view.sections,updatedAt:serverTimestamp(),updatedBy:rcUser.uid});
+   }else{
+    await updateDoc(ref,{...rcLegacyPublicView(p),updatedAt:serverTimestamp(),updatedBy:rcUser.uid});
+   }
+  }catch(e){/* A revoked or expired link should not be refreshed. */}
  }
 }
 const rcGuestUrl=id=>location.origin+location.pathname.replace(/[^/]*$/,"next-stop-guest.html")+"#share="+encodeURIComponent(id);
@@ -871,7 +994,7 @@ async function rcCreateInvite(){
  if(!rcAdmin||!state.projectId)return;
  const id=state.projectId,invite=crypto.randomUUID();
  try{
-  const role=rcDom("rcInviteRole").value;
+  const role="editor";
   await setDoc(rcChild(id,"invites",invite),{role,active:true,createdAt:serverTimestamp(),createdBy:rcUser.uid,expiresAt:Timestamp.fromMillis(Date.now()+6*86400000)});
   const url=rcInviteUrl(id,invite),copied=await rcClipboard(url);
   rcDom("rcShareStatus").textContent=copied?"✅ 已複製 LINE 登入邀請連結。":"邀請連結："+url;
@@ -880,17 +1003,65 @@ async function rcCreateInvite(){
 }
 async function rcCreateGuest(){
  if(!rcAdmin||!state.projectId)return;
- const p=getProject();if(!p||!rcRevs.has(p.id)){rcDom("rcShareStatus").textContent="請先確認這趟旅行已完成雲端同步。";return;}
- if(!confirm("此連結任何持有者皆可免登入查看行程名稱、日期、時間及地點。可以轉傳。確定建立 6 天有效的訪客連結？"))return;
+ const p=getProject();
+ if(!p||!rcRevs.has(p.id)){rcDom("rcShareStatus").textContent="請先確認這趟旅行已完成雲端同步。";return;}
+ const payload=rcPublicSnapshot(p,rcCheckedGuestKeys());
+ const size=new TextEncoder().encode(JSON.stringify(payload)).length;
+ if(size>600000){rcDom("rcShareStatus").textContent="分享資料太大，請取消部分類別。";return;}
+ if(!confirm("此連結任何持有者都能免登入查看你勾選的 "+payload.enabled.length+" 類內容（包含勾選的花費及預訂事項）。請先確認公開資料預覽中沒有敏感資訊。確定建立 6 天有效連結？"))return;
  const id=crypto.randomUUID();
  try{
-  await setDoc(doc(rcDb,"prod_public_views",id),{tripId:p.id,active:true,expiresAt:Timestamp.fromMillis(Date.now()+6*86400000),...rcSanitizedView(p),createdAt:serverTimestamp(),createdBy:rcUser.uid,updatedAt:serverTimestamp(),updatedBy:rcUser.uid});
+  await setDoc(doc(rcDb,"prod_public_views",id),{
+   tripId:p.id,active:true,expiresAt:Timestamp.fromMillis(Date.now()+6*86400000),
+   ...payload,createdAt:serverTimestamp(),createdBy:rcUser.uid,
+   updatedAt:serverTimestamp(),updatedBy:rcUser.uid
+  });
   p.rcPublicIds=[...new Set([...(p.rcPublicIds||[]),id])];
   save();
   const url=rcGuestUrl(id),copied=await rcClipboard(url);
-  rcDom("rcShareStatus").textContent=copied?"✅ 已複製免登入查看連結。":"免登入連結："+url;
+  rcDom("rcShareStatus").textContent=copied?"✅ 已複製免登入連結。":"免登入連結："+url;
+  rcGuestSettingsReset();
   await rcListShares();
- }catch(e){rcDom("rcShareStatus").textContent="建立訪客連結失敗："+rcErr(e);}
+ }catch(e){rcDom("rcShareStatus").textContent="建立訪客連結失敗："+rcErr(e)+"。請先發布最新 Firebase 分享規則。";}
+}
+async function rcEditGuestSettings(id,docData){
+ rcEditingPublicId=id;
+ rcDom("rcGuestCreate").hidden=true;rcDom("rcGuestSave").hidden=false;
+ rcDom("rcGuestCancel").hidden=false;
+ const enabled=docData.schemaVersion===2?docData.enabled:["basic","itinerary","places"];
+ rcSetGuestKeys(enabled);
+ rcDom("rcShareStatus").textContent="正在編輯此免登入連結的公開內容。取消勾選後按「儲存」，原連結的公開文件會立即移除該類內容。";
+ rcDom("rcGuestFields").scrollIntoView({behavior:"smooth",block:"center"});
+}
+async function rcSaveGuestSettings(){
+ if(!rcAdmin||!state.projectId||!rcEditingPublicId)return;
+ const p=getProject();
+ if(!p){rcDom("rcShareStatus").textContent="旅行不存在";return;}
+ const id=rcEditingPublicId,payload=rcPublicSnapshot(p,rcCheckedGuestKeys());
+ const size=new TextEncoder().encode(JSON.stringify(payload)).length;
+ if(size>600000){rcDom("rcShareStatus").textContent="分享資料太大，請取消部分類別。";return;}
+ if(!confirm("確定更新此連結的公開內容？取消勾選的類別將從公開資料文件移除，不只是畫面隱藏。"))return;
+ rcDom("rcGuestSave").disabled=true;
+ try{
+  const ref=doc(rcDb,"prod_public_views",id);
+  await runTransaction(rcDb,async tx=>{
+   const snapshot=await tx.get(ref);
+   if(!snapshot.exists())throw Error("分享文件已不存在");
+   const old=snapshot.data();
+   if(old.tripId!==p.id||!old.active||old.expiresAt.toMillis()<=Date.now())throw Error("連結已停用或過期");
+   tx.set(ref,{
+    tripId:old.tripId,active:old.active,expiresAt:old.expiresAt,
+    ...payload,
+    createdAt:old.createdAt,createdBy:old.createdBy,
+    updatedAt:serverTimestamp(),updatedBy:rcUser.uid
+   });
+  });
+  p.rcPublicIds=[...new Set([...(p.rcPublicIds||[]),id])];
+  save();rcGuestSettingsReset();
+  rcDom("rcShareStatus").textContent="✅ 設定已儲存；未勾選類別已從公開文件中移除。";
+  await rcListShares();
+ }catch(e){rcDom("rcShareStatus").textContent="儲存設定失敗："+rcErr(e);}
+ finally{rcDom("rcGuestSave").disabled=false;}
 }
 async function rcListShares(){
  if(!rcAdmin||!state.projectId)return;
@@ -915,9 +1086,11 @@ async function rcListShares(){
   for(const snap of shares.docs){
    const v=snap.data(),link=rcGuestUrl(snap.id);
    const box=document.createElement("div");box.className="rc-share-item";const label=document.createElement("span");
-   label.textContent="免登入訪客｜"+(v.active?"有效／可能到期":"已停用");
+   label.textContent="免登入｜"+(v.active?"有效／可能到期":"已停用")+"｜"+(v.schemaVersion===2?(v.enabled||[]).length+" 類公開內容":"舊連結：行程與地點");
    box.append(label,rcMakeButton("複製",async()=>{if(!await rcClipboard(link))rcDom("rcShareStatus").textContent=link;}));
+   if(v.active)box.append(rcMakeButton("設定公開內容",()=>rcEditGuestSettings(snap.id,v)));
    if(v.active)box.append(rcMakeButton("停用",async()=>{
+    if(!confirm("停用後原 LINE 連結將無法再查看，確定停用？"))return;
     try{await updateDoc(doc(rcDb,"prod_public_views",snap.id),{active:false,updatedAt:serverTimestamp(),updatedBy:rcUser.uid});await rcListShares();}catch(e){rcDom("rcShareStatus").textContent=rcErr(e);}
    }));
    rcDom("rcLinks").append(box);
@@ -943,7 +1116,8 @@ async function rcListShares(){
 function rcOpenShare(){
  if(!rcAdmin||!state.projectId){toast("請先以管理者身分開啟旅行");return;}
  rcDom("rcSharePanel").hidden=false;
- rcDom("rcShareStatus").textContent="所有連結均可停用；加入旅伴不會自動獲得其他旅行權限。";
+ rcDom("rcShareStatus").textContent="查看不用登入；只有共同編輯邀請需要 Google 登入。各免登入連結可分別設定公開類別。";
+ rcGuestSettingsReset();
  rcListShares();
  rcDom("rcSharePanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
@@ -990,6 +1164,9 @@ rcDom("rcShareBtn").onclick=rcOpenShare;
 rcDom("rcShareClose").onclick=()=>rcDom("rcSharePanel").hidden=true;
 rcDom("rcInviteCreate").onclick=rcCreateInvite;
 rcDom("rcGuestCreate").onclick=rcCreateGuest;
+rcDom("rcGuestSave").onclick=rcSaveGuestSettings;
+rcDom("rcGuestCancel").onclick=rcGuestSettingsReset;
+rcPublicSettingsInit();
 onAuthStateChanged(rcAuth,rcAuthChanged);
 
 render();
