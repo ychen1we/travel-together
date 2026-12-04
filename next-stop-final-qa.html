@@ -813,7 +813,7 @@ async function rcAuthChanged(u){
       if(mem.exists()){rcRoles.set(id,mem.data().role);rcAttachTrip(id);}
      }catch(e){rcSetError("某些已加入旅行目前無法開啟："+rcErr(e));}
     }
-    if(!snap.docs.length)rcStatusSet("已登入｜目前沒有可查看旅行。可使用管理者發送的 LINE 邀請連結加入。");
+    if(!snap.docs.length&&!new URLSearchParams(location.hash.slice(1)).has("invite"))rcStatusSet("已登入｜目前沒有可查看旅行。請使用管理者發送的共同編輯邀請連結加入。");
    },e=>rcSetError("旅行清單讀取失敗："+rcErr(e)+"。請確認已發布新版規則。")));
   }
   await rcCheckInvitation(tag);
@@ -1121,31 +1121,94 @@ function rcOpenShare(){
  rcListShares();
  rcDom("rcSharePanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
+async function rcOpenJoinedTrip(id,role,token){
+ if(token!==rcAuthEpoch)throw Error("登入狀態已改變，請重新開啟邀請連結。");
+ rcRoles.set(id,role);
+ // Read the exact invited trip directly. This does not depend on the user-trip index listener.
+ const trip=await getDoc(rcTripRef(id));
+ if(token!==rcAuthEpoch)throw Error("登入狀態已改變。");
+ if(!trip.exists())throw Error("旅程尚未建立，請管理者確認該趟旅行已完成雲端同步。");
+ if(!trip.data()?.payload||!Array.isArray(trip.data().payload.itinerary))throw Error("旅程資料格式不完整，請管理者檢查。");
+ rcApplyCloud(trip,true);
+ rcAttachTrip(id);
+ state.projectId=id;
+ state.tab="overview";
+ state.filter="all";
+ state.query="";
+ render();
+ rcStatusSet("✅ 已加入旅程並開啟："+(trip.data().payload.title||"受邀旅行"));
+ return true;
+}
+async function rcEnsureMemberIndex(id){
+ const ref=rcIndexRef(rcUser.uid,id);
+ const item=await getDoc(ref);
+ if(!item.exists())await setDoc(ref,{joinedAt:serverTimestamp()});
+}
 async function rcCheckInvitation(token){
  const h=new URLSearchParams(location.hash.slice(1)),id=h.get("trip"),invite=h.get("invite");
  if(!id||!invite||!rcUser||rcAdmin)return;
+ const panel=rcDom("rcJoinPanel"),button=rcDom("rcJoinAccept"),info=rcDom("rcJoinText"),feedback=rcDom("rcJoinState");
+ panel.hidden=false;button.hidden=true;button.disabled=false;feedback.textContent="";
+ info.textContent="正在確認共同編輯邀請與 Google 登入權限…";
  try{
-  const m=await getDoc(rcChild(id,"members",rcUser.uid));
-  if(m.exists()){
-   const idx=await getDoc(rcIndexRef(rcUser.uid,id));
-   if(!idx.exists())await setDoc(rcIndexRef(rcUser.uid,id),{joinedAt:serverTimestamp()});
-   history.replaceState(null,"",location.pathname);return;
+  const member=await getDoc(rcChild(id,"members",rcUser.uid));
+  if(token!==rcAuthEpoch)return;
+  if(member.exists()){
+   const role=member.data().role;
+   if(role!=="editor"&&role!=="viewer")throw Error("旅伴權限資料不正確。");
+   let indexError="";
+   try{await rcEnsureMemberIndex(id);}catch(e){indexError=rcErr(e);}
+   await rcOpenJoinedTrip(id,role,token);
+   history.replaceState(null,"",location.pathname);
+   panel.hidden=!!(!indexError);
+   if(indexError){
+    info.textContent="旅行已成功開啟，但個人旅行清單尚未同步；下次登入可能看不到此趟旅行。";
+    feedback.textContent="⚠ 清單登記失敗："+indexError+"。請聯絡管理者檢查權限。";
+   }
+   return;
   }
   const snap=await getDoc(rcChild(id,"invites",invite));
-  if(token!==rcAuthEpoch||!snap.exists()||!snap.data().active||snap.data().expiresAt.toMillis()<=Date.now())throw Error("邀請不存在、已停用或已到期");
-  const role=snap.data().role;rcDom("rcJoinPanel").hidden=false;
-  rcDom("rcJoinText").textContent="此邀請授予單一旅行的「"+(role==="editor"?"共同編輯":"僅查看")+"」權限。";
-  rcDom("rcJoinAccept").onclick=async()=>{
-   rcDom("rcJoinAccept").disabled=true;
+  if(token!==rcAuthEpoch)return;
+  if(!snap.exists()||!snap.data().active||snap.data().expiresAt.toMillis()<=Date.now()){
+   throw Error("邀請不存在、已停用或已到期。請管理者產生新的共同編輯邀請。");
+  }
+  const role=snap.data().role;
+  if(role!=="editor"&&role!=="viewer")throw Error("邀請的角色權限無效。");
+  button.hidden=false;
+  info.textContent="這是「"+(role==="editor"?"共同編輯":"僅查看")+"」邀請。使用目前登入的 Google 帳號接受後，只會加入這一趟旅行。";
+  button.onclick=async()=>{
+   button.disabled=true;feedback.textContent="正在加入旅伴並開啟旅行…";
+   let membershipReady=false,indexError="";
    try{
     await setDoc(rcChild(id,"members",rcUser.uid),{role,inviteId:invite,joinedAt:serverTimestamp()});
-    await setDoc(rcIndexRef(rcUser.uid,id),{joinedAt:serverTimestamp()});
-    history.replaceState(null,"",location.pathname);rcDom("rcJoinPanel").hidden=true;
-    rcRoles.set(id,role);rcAttachTrip(id);
-    rcDom("rcJoinState").textContent="✅ 已加入這趟旅行";
-   }catch(e){rcDom("rcJoinState").textContent="加入失敗："+rcErr(e);rcDom("rcJoinAccept").disabled=false;}
+    membershipReady=true;
+    if(token!==rcAuthEpoch)throw Error("登入狀態已改變。");
+    try{await rcEnsureMemberIndex(id);}catch(e){indexError=rcErr(e);}
+    await rcOpenJoinedTrip(id,role,token);
+    history.replaceState(null,"",location.pathname);
+    if(indexError){
+     info.textContent="已加入旅程，但下次登入的個人清單可能未完成同步。";
+     feedback.textContent="⚠ 旅行已開啟；清單登記失敗："+indexError;
+     panel.hidden=false;button.hidden=true;
+    }else{
+     panel.hidden=true;
+    }
+   }catch(e){
+    feedback.textContent=(membershipReady?"已建立旅伴身分，但開啟旅行失敗：":"加入失敗：")+rcErr(e);
+    rcSetError("⚠ 共編邀請未完成："+rcErr(e));
+    if(membershipReady){
+     info.textContent="已建立旅伴身分。可再次開啟原邀請連結修復旅行清單或檢查存取權限。";
+     button.hidden=true;
+    }else button.disabled=false;
+   }
   };
- }catch(e){rcDom("rcJoinPanel").hidden=false;rcDom("rcJoinText").textContent="此邀請無法使用："+rcErr(e);rcDom("rcJoinAccept").hidden=true;}
+ }catch(e){
+  if(token!==rcAuthEpoch)return;
+  info.textContent="此邀請目前無法使用："+rcErr(e);
+  feedback.textContent="請確認是 V4.0 共同編輯邀請網址（包含 #trip= 與 &invite=），並用受邀的 Google 帳號登入。";
+  button.hidden=true;
+  rcSetError("⚠ 共編邀請檢查失敗："+rcErr(e));
+ }
 }
 rcDom("rcLogin").onclick=()=>signInWithPopup(rcAuth,rcProvider).catch(e=>rcSetError("登入失敗："+rcErr(e)));
 rcDom("rcLogout").onclick=()=>signOut(rcAuth).catch(e=>rcSetError("登出失敗："+rcErr(e)));
