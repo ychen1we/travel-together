@@ -437,6 +437,7 @@ service cloud.firestore {
         && d.payload.days <= 30
         && d.payload.itinerary is list
         && d.payload.places is list
+        && d.payload.stays is list
         && d.payload.sideTrips is list
         && d.payload.packing is list
         && d.payload.bookings is list
