@@ -1,0 +1,570 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'super_admin';
+    }
+    function member() {
+      return get(/databases/$(database)/documents/demo_trips/test_001/members/$(request.auth.uid)).data;
+    }
+    function isMember() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/demo_trips/test_001/members/$(request.auth.uid))
+        && member().role in ['viewer', 'editor'];
+    }
+    function canReadTrip() { return isAdmin() || isMember(); }
+    function canEditTrip() { return isAdmin() || (isMember() && member().role == 'editor'); }
+    function validItem() {
+      return request.resource.data.keys().hasOnly([
+        'day','time','title','note','createdAt','createdBy','updatedAt','updatedBy'
+      ])
+      && request.resource.data.keys().hasAll([
+        'day','time','title','note','createdAt','createdBy','updatedAt','updatedBy'
+      ])
+      && request.resource.data.day is int
+      && request.resource.data.day >= 1
+      && request.resource.data.day <= 5
+      && request.resource.data.time is string
+      && request.resource.data.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+      && request.resource.data.title is string
+      && request.resource.data.title.size() > 0
+      && request.resource.data.title.size() <= 80
+      && request.resource.data.note is string
+      && request.resource.data.note.size() <= 300
+      && request.resource.data.createdAt is timestamp
+      && request.resource.data.updatedAt is timestamp
+      && request.resource.data.createdBy is string
+      && request.resource.data.updatedBy == request.auth.uid;
+    }
+    match /admins/{userId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+    match /collab_test/{docId} {
+      allow get: if docId == 'shared_note' && isAdmin();
+      allow list: if false;
+      allow create, update: if docId == 'shared_note'
+        && isAdmin()
+        && request.resource.data.keys().hasOnly(['text','updatedAt','updatedBy'])
+        && request.resource.data.keys().hasAll(['text','updatedAt','updatedBy'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 300
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+    match /demo_trips/{tripId}/itinerary/{itemId} {
+      allow get: if tripId == 'test_001' && canReadTrip();
+      allow list: if tripId == 'test_001'
+        && canReadTrip() && request.query.limit <= 100;
+      allow create: if tripId == 'test_001'
+        && canEditTrip() && validItem()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if tripId == 'test_001'
+        && canEditTrip() && validItem()
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if tripId == 'test_001' && canEditTrip();
+    }
+    match /demo_trips/{tripId}/invites/{inviteId} {
+      allow get: if tripId == 'test_001'
+        && signedIn() && (
+          isAdmin()
+          || (resource.data.active == true && resource.data.expiresAt > request.time)
+        );
+      allow list: if tripId == 'test_001'
+        && isAdmin() && request.query.limit <= 50;
+      allow create: if tripId == 'test_001'
+        && isAdmin()
+        && inviteId.matches('^[0-9a-f-]{36}$')
+        && request.resource.data.keys().hasOnly(['role','active','createdAt','createdBy','expiresAt'])
+        && request.resource.data.keys().hasAll(['role','active','createdAt','createdBy','expiresAt'])
+        && request.resource.data.role in ['viewer','editor']
+        && request.resource.data.active == true
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(7,'d');
+      allow update: if tripId == 'test_001'
+        && isAdmin()
+        && resource.data.active == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+        && request.resource.data.active == false;
+      allow delete: if false;
+    }
+    match /demo_trips/{tripId}/members/{memberId} {
+      allow get: if tripId == 'test_001'
+        && signedIn() && (request.auth.uid == memberId || isAdmin());
+      allow list: if tripId == 'test_001'
+        && isAdmin() && request.query.limit <= 100;
+      allow create: if tripId == 'test_001'
+        && signedIn() && memberId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['role','inviteId','joinedAt'])
+        && request.resource.data.keys().hasAll(['role','inviteId','joinedAt'])
+        && request.resource.data.inviteId is string
+        && exists(/databases/$(database)/documents/demo_trips/$(tripId)/invites/$(request.resource.data.inviteId))
+        && get(/databases/$(database)/documents/demo_trips/$(tripId)/invites/$(request.resource.data.inviteId)).data.active == true
+        && get(/databases/$(database)/documents/demo_trips/$(tripId)/invites/$(request.resource.data.inviteId)).data.expiresAt > request.time
+        && request.resource.data.role == get(/databases/$(database)/documents/demo_trips/$(tripId)/invites/$(request.resource.data.inviteId)).data.role
+        && request.resource.data.joinedAt == request.time;
+      allow update: if false;
+      allow delete: if tripId == 'test_001'
+        && isAdmin();
+    }
+    // V4 multiple-trip isolated test, separate from prior fixed-trip demos
+    function v4Member(tripId) {
+      return signedIn() && exists(/databases/$(database)/documents/v4_demo_trips/$(tripId)/members/$(request.auth.uid));
+    }
+    function v4Role(tripId) {
+      return get(/databases/$(database)/documents/v4_demo_trips/$(tripId)/members/$(request.auth.uid)).data.role;
+    }
+    function v4CanRead(tripId) {
+      return isAdmin() || (v4Member(tripId) && v4Role(tripId) in ['viewer','editor']);
+    }
+    function v4CanEdit(tripId) {
+      return isAdmin() || (v4Member(tripId) && v4Role(tripId) == 'editor');
+    }
+    function v4ValidItem() {
+      return request.resource.data.keys().hasOnly(['day','time','title','note','createdAt','createdBy','updatedAt','updatedBy'])
+        && request.resource.data.keys().hasAll(['day','time','title','note','createdAt','createdBy','updatedAt','updatedBy'])
+        && request.resource.data.day is int
+        && request.resource.data.day >= 1 && request.resource.data.day <= 14
+        && request.resource.data.time is string
+        && request.resource.data.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
+        && request.resource.data.note is string && request.resource.data.note.size() <= 300
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.createdBy is string
+        && request.resource.data.updatedBy == request.auth.uid;
+    }
+    match /v4_demo_trips/{tripId} {
+      allow get: if v4CanRead(tripId);
+      allow list: if isAdmin() && request.query.limit <= 50;
+      allow create: if isAdmin()
+        && tripId.matches('^[0-9a-f-]{36}$')
+        && request.resource.data.keys().hasOnly(['name','days','createdAt','createdBy'])
+        && request.resource.data.keys().hasAll(['name','days','createdAt','createdBy'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+        && request.resource.data.days is int && request.resource.data.days >= 1 && request.resource.data.days <= 14
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if false;
+
+      match /members/{memberId} {
+        allow get: if isAdmin() || (signedIn() && request.auth.uid == memberId);
+        allow list: if isAdmin() && request.query.limit <= 100;
+        allow create: if signedIn() && memberId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['role','inviteId','joinedAt'])
+          && request.resource.data.keys().hasAll(['role','inviteId','joinedAt'])
+          && request.resource.data.inviteId is string
+          && exists(/databases/$(database)/documents/v4_demo_trips/$(tripId)/invites/$(request.resource.data.inviteId))
+          && get(/databases/$(database)/documents/v4_demo_trips/$(tripId)/invites/$(request.resource.data.inviteId)).data.active == true
+          && get(/databases/$(database)/documents/v4_demo_trips/$(tripId)/invites/$(request.resource.data.inviteId)).data.expiresAt > request.time
+          && request.resource.data.role == get(/databases/$(database)/documents/v4_demo_trips/$(tripId)/invites/$(request.resource.data.inviteId)).data.role
+          && request.resource.data.joinedAt == request.time;
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+      match /invites/{inviteId} {
+        allow get: if signedIn() && (isAdmin()
+          || (resource.data.active == true && resource.data.expiresAt > request.time));
+        allow list: if isAdmin() && request.query.limit <= 100;
+        allow create: if isAdmin() && inviteId.matches('^[0-9a-f-]{36}$')
+          && request.resource.data.keys().hasOnly(['role','active','createdAt','createdBy','expiresAt'])
+          && request.resource.data.keys().hasAll(['role','active','createdAt','createdBy','expiresAt'])
+          && request.resource.data.role in ['viewer','editor']
+          && request.resource.data.active == true
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt > request.time
+          && request.resource.data.expiresAt <= request.time + duration.value(7,'d');
+        allow update: if isAdmin() && resource.data.active == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+          && request.resource.data.active == false;
+        allow delete: if false;
+      }
+      match /itinerary/{itemId} {
+        allow get: if v4CanRead(tripId);
+        allow list: if v4CanRead(tripId) && request.query.limit <= 100;
+        allow create: if v4CanEdit(tripId) && v4ValidItem()
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.day <= get(/databases/$(database)/documents/v4_demo_trips/$(tripId)).data.days;
+        allow update: if v4CanEdit(tripId) && v4ValidItem()
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.day <= get(/databases/$(database)/documents/v4_demo_trips/$(tripId)).data.days;
+        allow delete: if v4CanEdit(tripId);
+      }
+    }
+    // Cloud trip list index: a user may register only trips they really belong to.
+    match /v4_user_trip_lists/{userId}/items/{tripId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow list: if signedIn() && request.auth.uid == userId
+        && request.query.limit <= 50;
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && exists(/databases/$(database)/documents/v4_demo_trips/$(tripId)/members/$(userId))
+        && request.resource.data.keys().hasOnly(['joinedAt'])
+        && request.resource.data.keys().hasAll(['joinedAt'])
+        && request.resource.data.joinedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin()
+        || (signedIn() && request.auth.uid == userId);
+    }
+    // Separate protected-itinerary prototype; existing itinerary remains untouched.
+    match /v4_demo_trips/{tripId}/safe_itinerary/{itemId} {
+      function validSafeItem() {
+        return request.resource.data.keys().hasOnly([
+          'day','time','title','note','version','deleted','createdAt','createdBy','updatedAt','updatedBy'
+        ])
+        && request.resource.data.keys().hasAll([
+          'day','time','title','note','version','deleted','createdAt','createdBy','updatedAt','updatedBy'
+        ])
+        && request.resource.data.day is int
+        && request.resource.data.day >= 1
+        && request.resource.data.day <= get(/databases/$(database)/documents/v4_demo_trips/$(tripId)).data.days
+        && request.resource.data.time is string
+        && request.resource.data.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
+        && request.resource.data.note is string && request.resource.data.note.size() <= 300
+        && request.resource.data.version is int
+        && request.resource.data.deleted is bool
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.createdBy is string
+        && request.resource.data.updatedBy == request.auth.uid;
+      }
+      allow get: if v4CanRead(tripId);
+      allow list: if v4CanRead(tripId) && request.query.limit <= 100;
+      allow create: if v4CanEdit(tripId)
+        && validSafeItem()
+        && request.resource.data.version == 1
+        && request.resource.data.deleted == false
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if v4CanEdit(tripId)
+        && validSafeItem()
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if false;
+    }
+    match /v4_demo_trips/{tripId}/safe_history/{eventId} {
+      allow get: if v4CanRead(tripId);
+      allow list: if v4CanRead(tripId) && request.query.limit <= 100;
+      allow create: if v4CanEdit(tripId)
+        && request.resource.data.keys().hasOnly(['itemId','action','before','after','actor','at','version'])
+        && request.resource.data.keys().hasAll(['itemId','action','before','after','actor','at','version'])
+        && request.resource.data.itemId is string
+        && request.resource.data.itemId.size() > 0
+        && request.resource.data.itemId.size() <= 100
+        && request.resource.data.action in ['create','update','trash','restore']
+        && request.resource.data.before is string
+        && request.resource.data.before.size() <= 80
+        && request.resource.data.after is string
+        && request.resource.data.after.size() <= 80
+        && request.resource.data.actor == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.version is int
+        && request.resource.data.version >= 1;
+      allow update, delete: if false;
+    }
+    // V4 phase 4: isolated feature fields separate from old V3.3 local data.
+    match /v4_demo_trips/{tripId}/feature_items/{itemId} {
+      function validFeature() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['kind','payload','version','deleted','createdAt','createdBy','updatedAt','updatedBy'])
+          && d.keys().hasAll(['kind','payload','version','deleted','createdAt','createdBy','updatedAt','updatedBy'])
+          && d.kind in ['flight','stay','booking','expense','packing']
+          && d.payload is map
+          && d.version is int
+          && d.deleted is bool
+          && d.createdAt is timestamp
+          && d.updatedAt == request.time
+          && d.createdBy is string
+          && d.updatedBy == request.auth.uid
+          && validFeaturePayload();
+      }
+      function validFeaturePayload() {
+        let p = request.resource.data.payload;
+        return
+          (request.resource.data.kind == 'flight'
+            && p.keys().hasOnly(['direction','traveler','airline','flightNo','from','to','departAt','arriveAt','fromTerminal','toTerminal','note'])
+            && p.keys().hasAll(['direction','traveler','airline','flightNo','from','to','departAt','arriveAt','fromTerminal','toTerminal','note'])
+            && p.direction is string
+            && p.traveler is string
+            && p.traveler.size() <= 50
+            && p.airline is string
+            && p.airline.size() <= 80
+            && p.flightNo is string
+            && p.flightNo.size() <= 40
+            && p.from is string
+            && p.from.size() <= 100
+            && p.to is string
+            && p.to.size() <= 100
+            && p.departAt is string
+            && p.departAt.size() <= 30
+            && p.arriveAt is string
+            && p.arriveAt.size() <= 30
+            && p.fromTerminal is string
+            && p.fromTerminal.size() <= 50
+            && p.toTerminal is string
+            && p.toTerminal.size() <= 50
+            && p.note is string
+            && p.note.size() <= 400
+            && p.direction in ['outbound','inbound'])
+          ||
+          (request.resource.data.kind == 'stay'
+            && p.keys().hasOnly(['title','checkIn','checkOut','address','owner','note'])
+            && p.keys().hasAll(['title','checkIn','checkOut','address','owner','note'])
+            && p.title is string
+            && p.title.size() <= 80
+            && p.checkIn is string
+            && p.checkIn.size() <= 20
+            && p.checkOut is string
+            && p.checkOut.size() <= 20
+            && p.address is string
+            && p.address.size() <= 200
+            && p.owner is string
+            && p.owner.size() <= 60
+            && p.note is string
+            && p.note.size() <= 400
+            && p.title.size() > 0)
+          ||
+          (request.resource.data.kind == 'booking'
+            && p.keys().hasOnly(['title','status','due','owner','note'])
+            && p.keys().hasAll(['title','status','due','owner','note'])
+            && p.title is string
+            && p.title.size() <= 80
+            && p.status is string
+            && p.due is string
+            && p.due.size() <= 20
+            && p.owner is string
+            && p.owner.size() <= 60
+            && p.note is string
+            && p.note.size() <= 400
+            && p.title.size() > 0
+            && p.status in ['pending','reserved','paid'])
+          ||
+          (request.resource.data.kind == 'expense'
+            && p.keys().hasOnly(['title','amount','currency','category','date','payer','note'])
+            && p.keys().hasAll(['title','amount','currency','category','date','payer','note'])
+            && p.title is string
+            && p.title.size() <= 80
+            && p.currency is string
+            && p.category is string
+            && p.date is string
+            && p.date.size() <= 20
+            && p.payer is string
+            && p.payer.size() <= 60
+            && p.note is string
+            && p.note.size() <= 400
+            && p.amount is number
+            && p.amount >= 0.01
+            && p.amount <= 100000000
+            && p.title.size() > 0
+            && p.currency in ['TWD','KRW','JPY','USD','EUR','HKD','CNY','THB','SGD']
+            && p.category in ['餐飲','交通','住宿','門票','購物','活動','其他'])
+          ||
+          (request.resource.data.kind == 'packing'
+            && p.keys().hasOnly(['text','category','owner','done'])
+            && p.keys().hasAll(['text','category','owner','done'])
+            && p.text is string
+            && p.text.size() <= 80
+            && p.category is string
+            && p.category.size() <= 60
+            && p.owner is string
+            && p.owner.size() <= 60
+            && p.done is bool
+            && p.text.size() > 0);
+      }
+      allow get: if v4CanRead(tripId);
+      allow list: if v4CanRead(tripId) && request.query.limit <= 100;
+      allow create: if v4CanEdit(tripId)
+        && validFeature()
+        && request.resource.data.version == 1
+        && request.resource.data.deleted == false
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if v4CanEdit(tripId)
+        && validFeature()
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if false;
+    }
+    // Release candidate: full V3.3 trip objects, separate from all historical test collections.
+    function prodMember(tripId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/prod_trips/$(tripId)/members/$(request.auth.uid));
+    }
+    function prodRole(tripId) {
+      return get(/databases/$(database)/documents/prod_trips/$(tripId)/members/$(request.auth.uid)).data.role;
+    }
+    function prodCanRead(tripId) {
+      return isAdmin() || (prodMember(tripId) && prodRole(tripId) in ['viewer','editor']);
+    }
+    function prodCanEdit(tripId) {
+      return isAdmin() || (prodMember(tripId) && prodRole(tripId) == 'editor');
+    }
+    function validProdTrip(tripId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['payload','revision','createdAt','createdBy','updatedAt','updatedBy'])
+        && d.keys().hasAll(['payload','revision','createdAt','createdBy','updatedAt','updatedBy'])
+        && d.payload is map
+        && d.payload.id == tripId
+        && d.payload.title is string
+        && d.payload.title.size() > 0
+        && d.payload.title.size() <= 100
+        && d.payload.days is int
+        && d.payload.days >= 1
+        && d.payload.days <= 30
+        && d.payload.itinerary is list
+        && d.payload.places is list
+        && d.payload.sideTrips is list
+        && d.payload.packing is list
+        && d.payload.bookings is list
+        && d.payload.expenses is list
+        && d.payload.flights is map
+        && d.payload.routePrefs is map
+        && d.revision is int
+        && d.createdAt is timestamp
+        && d.updatedAt == request.time
+        && d.createdBy is string
+        && d.updatedBy == request.auth.uid;
+    }
+    match /prod_trips/{tripId} {
+      allow get: if prodCanRead(tripId);
+      allow list: if isAdmin() && request.query.limit <= 50;
+      allow create: if isAdmin()
+        && tripId.matches('^[A-Za-z0-9_-]{1,100}
+  }
+})
+        && validProdTrip(tripId)
+        && request.resource.data.revision == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if prodCanEdit(tripId)
+        && validProdTrip(tripId)
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if false;
+
+      match /members/{memberId} {
+        allow get: if isAdmin() || (signedIn() && request.auth.uid == memberId);
+        allow list: if isAdmin() && request.query.limit <= 100;
+        allow create: if signedIn() && memberId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['role','inviteId','joinedAt'])
+          && request.resource.data.keys().hasAll(['role','inviteId','joinedAt'])
+          && request.resource.data.role in ['viewer','editor']
+          && request.resource.data.inviteId is string
+          && request.resource.data.joinedAt == request.time
+          && exists(/databases/$(database)/documents/prod_trips/$(tripId)/invites/$(request.resource.data.inviteId))
+          && get(/databases/$(database)/documents/prod_trips/$(tripId)/invites/$(request.resource.data.inviteId)).data.active == true
+          && get(/databases/$(database)/documents/prod_trips/$(tripId)/invites/$(request.resource.data.inviteId)).data.expiresAt > request.time
+          && request.resource.data.role == get(/databases/$(database)/documents/prod_trips/$(tripId)/invites/$(request.resource.data.inviteId)).data.role;
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+      match /invites/{inviteId} {
+        allow get: if signedIn() && (isAdmin() ||
+          (resource.data.active == true && resource.data.expiresAt > request.time));
+        allow list: if isAdmin() && request.query.limit <= 100;
+        allow create: if isAdmin()
+          && inviteId.matches('^[0-9a-f-]{36}
+  }
+})
+          && request.resource.data.keys().hasOnly(['role','active','createdAt','createdBy','expiresAt'])
+          && request.resource.data.keys().hasAll(['role','active','createdAt','createdBy','expiresAt'])
+          && request.resource.data.role in ['viewer','editor']
+          && request.resource.data.active == true
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt > request.time
+          && request.resource.data.expiresAt <= request.time + duration.value(7,'d');
+        allow update: if isAdmin()
+          && resource.data.active == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+          && request.resource.data.active == false;
+        allow delete: if false;
+      }
+    }
+    match /prod_user_trip_lists/{userId}/items/{tripId} {
+      allow get: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if signedIn() && request.auth.uid == userId && request.query.limit <= 50;
+      allow create: if signedIn() && request.auth.uid == userId
+        && exists(/databases/$(database)/documents/prod_trips/$(tripId)/members/$(userId))
+        && request.resource.data.keys().hasOnly(['joinedAt'])
+        && request.resource.data.keys().hasAll(['joinedAt'])
+        && request.resource.data.joinedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == userId);
+    }
+    // Public share is a curated snapshot ONLY; never expose original trip, bookings or costs.
+    match /prod_public_views/{shareId} {
+      function validPublicView() {
+        let d = request.resource.data;
+        return d.keys().hasOnly([
+          'tripId','active','expiresAt','title','startDate','endDate','days',
+          'itinerary','createdAt','createdBy','updatedAt','updatedBy'
+        ])
+        && d.keys().hasAll([
+          'tripId','active','expiresAt','title','startDate','endDate','days',
+          'itinerary','createdAt','createdBy','updatedAt','updatedBy'
+        ])
+        && d.tripId is string
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 100
+        && d.startDate is string
+        && d.endDate is string
+        && d.days is int && d.days >= 1 && d.days <= 30
+        && d.itinerary is list
+        && d.itinerary.size() <= 300
+        && d.active is bool
+        && d.expiresAt is timestamp
+        && d.createdAt is timestamp
+        && d.createdBy is string
+        && d.updatedAt == request.time
+        && d.updatedBy == request.auth.uid;
+      }
+      allow get: if resource.data.active == true && resource.data.expiresAt > request.time
+        || isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 50;
+      allow create: if isAdmin()
+        && shareId.matches('^[0-9a-f-]{36}
+  }
+})
+        && validPublicView()
+        && request.resource.data.active == true
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(7,'d')
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if isAdmin()
+        && validPublicView()
+        && request.resource.data.tripId == resource.data.tripId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.expiresAt <= resource.data.expiresAt;
+      allow delete: if false;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
