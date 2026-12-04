@@ -557,12 +557,18 @@ service cloud.firestore {
         && request.resource.data.expiresAt <= request.time + duration.value(7,'d')
         && request.resource.data.createdAt == request.time
         && request.resource.data.createdBy == request.auth.uid;
-      allow update: if isAdmin()
-        && validPublicView()
+      allow update: if validPublicView()
         && request.resource.data.tripId == resource.data.tripId
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.createdBy == resource.data.createdBy
-        && request.resource.data.expiresAt <= resource.data.expiresAt;
+        && (
+          (isAdmin() && request.resource.data.expiresAt <= resource.data.expiresAt)
+          ||
+          (prodCanEdit(resource.data.tripId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'title','startDate','endDate','days','itinerary','updatedAt','updatedBy'
+            ]))
+        );
       allow delete: if false;
     }
     match /{document=**} { allow read, write: if false; }
